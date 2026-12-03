@@ -15,6 +15,9 @@ SPI. There is nothing to install and nothing leaves the tab.
 - **Plain ES modules** for the UI (`web/`), with no build step besides the
   WASM.
 - **VCD in and out**, compatible with sigrok-cli and PulseView.
+- **Edge trigger**: arm on a rising, falling or either edge of any channel;
+  the capture keeps 10 % from before the edge and marks it with cursor A.
+- **Works offline** once loaded (service worker), and installs as an app.
 
 **Try it:** https://akkshar.github.io/webla/ (add `?demo` to open the demo
 capture). Write-up: [Why a browser can't stream a ₹500 logic analyser above
@@ -27,6 +30,8 @@ capture). Write-up: [Why a browser can't stream a ₹500 logic analyser above
 | Core: storage, summary, UART/I²C/SPI decoders, VCD | done, 19 unit tests |
 | UI: waveform view, zoom/pan, cursors, decoder panels, results list, demo capture | done, checked in Chromium |
 | WebUSB driver | 6 tests against a fake device (`node --test tools/driver.test.mjs`) |
+| Edge trigger | 4 unit tests (`tools/trigger.test.mjs`); checked in the page with a simulated analyser (trigger point at cursor A, stop while waiting) |
+| Offline | checked: page and demo load with the server stopped |
 | Real analyser (Windows 11, node-usb) | firmware upload + re-enumeration work (fx2lafw 1.4); **6 MHz streams cleanly** (30 M samples in 5.004 s); 8 MHz stopped after 2.2 s, 12-24 MHz within the first transfers |
 | Real analyser in Chrome (Windows 11) | connect + firmware upload + capture work; same ceiling as node-usb: 12 MHz stopped after 2 reads, 24 MHz after 1 |
 

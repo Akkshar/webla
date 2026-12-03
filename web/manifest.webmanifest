@@ -1,0 +1,11 @@
+{
+  "name": "webla logic analyser",
+  "short_name": "webla",
+  "description": "Capture and decode UART, I²C and SPI with a cheap FX2 logic analyser, in the browser.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e8ecea",
+  "theme_color": "#e8ecea",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

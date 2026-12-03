@@ -9,6 +9,8 @@
       content="Capture and decode UART, I²C and SPI with a cheap FX2 logic analyser, straight from Chrome or Edge. Nothing to install."
     />
     <meta name="theme-color" content="#e8ecea" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -42,6 +44,15 @@
           <select id="depth"></select>
         </label>
         <span class="acquire__span" id="span"></span>
+        <label class="field" title="Wait for this edge, keep 10 % of the capture from before it, then record">
+          <span>Trigger</span>
+          <select id="trig"></select>
+          <select id="edge" aria-label="Trigger edge" disabled>
+            <option value="rising">rising</option>
+            <option value="falling">falling</option>
+            <option value="either">either edge</option>
+          </select>
+        </label>
         <button id="run" type="button" class="primary">Capture</button>
       </div>
 

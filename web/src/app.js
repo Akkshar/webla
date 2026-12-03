@@ -2,6 +2,7 @@ import { loadCore } from './core.js';
 import { Scope, fmtRate, fmtTime } from './scope.js';
 import { Fx2Lafw, RATES } from './fx2lafw.js';
 import { KINDS, ROWS, UART_DATA } from './kinds.js';
+import { Trigger } from './trigger.js';
 
 const $ = (s) => document.querySelector(s);
 const DEMO_NAMES = ['UART TX', 'I²C SCL', 'I²C SDA', 'SPI SCK', 'SPI MOSI', 'SPI MISO', 'SPI CS#', 'PWM 1 kHz'];
@@ -12,6 +13,7 @@ const RESULT_LIMIT = 2000;
 // 8 MHz and up stop early). Other platforms queue reads without gaps.
 const IS_WINDOWS = /Windows/.test(navigator.userAgent);
 const WINDOWS_MAX_RATE = 6e6;
+const PRE_TRIGGER = 0.1; // share of a triggered capture taken from before the edge
 
 const state = {
   core: null,
@@ -430,37 +432,77 @@ async function captureNow() {
     status('Not enough memory for that many samples. Pick a shorter capture.', { error: true });
     return;
   }
+  const trigCh = $('#trig').value;
+  const edge = $('#edge').value;
+  const trigger =
+    trigCh === 'none' ? null : new Trigger({ ch: Number(trigCh), edge, pre: Math.round(n * PRE_TRIGGER) });
+  const waitText = trigger && `Waiting for ${edge === 'either' ? 'an edge' : `a ${edge} edge`} on D${trigCh} (CH${Number(trigCh) + 1})…`;
   state.abort = new AbortController();
   run.textContent = 'Stop';
   run.classList.remove('primary');
-  status(`Capturing at ${fmtRate(sr)}…`);
+  status(trigger ? waitText : `Capturing at ${fmtRate(sr)}…`);
   let shown = false;
+  let kept = 0;
+  let triggerAt = -1;
+  const t0 = performance.now();
+
+  // Append up to the requested length; stop the stream once it is full.
+  const keep = (bytes) => {
+    const take = Math.min(bytes.length, n - kept);
+    if (take <= 0) return;
+    cap.append(bytes.subarray(0, take));
+    kept += take;
+    if (!shown) {
+      shown = true;
+      if (state.capture) state.capture.free();
+      state.capture = cap;
+      state.channels = Array.from({ length: 8 }, (_, index) => ({ index, name: '' }));
+      $('#empty').hidden = true;
+      scope.setCapture(cap, state.channels);
+      scope.spp = n / scope.width;
+    }
+    scope.draw();
+    if (trigger && kept >= n) state.abort.abort();
+  };
+
   try {
     const { received, seconds } = await dev.capture({
       samplerate: sr,
-      samples: n,
+      // A triggered capture streams until the trigger fires and the buffer fills.
+      samples: trigger ? Number.MAX_SAFE_INTEGER : n,
       signal: state.abort.signal,
       onData: (chunk) => {
-        cap.append(chunk);
-        if (!shown) {
-          shown = true;
-          if (state.capture) state.capture.free();
-          state.capture = cap;
-          state.channels = Array.from({ length: 8 }, (_, index) => ({ index, name: '' }));
-          $('#empty').hidden = true;
-          scope.setCapture(cap, state.channels);
-          scope.spp = n / scope.width;
+        if (trigger && !trigger.fired) {
+          const hit = trigger.feed(chunk);
+          if (!hit) return;
+          triggerAt = hit.pre.length;
+          status(`Triggered after ${((performance.now() - t0) / 1000).toFixed(1)} s; capturing…`);
+          keep(hit.pre);
+          keep(hit.rest);
+        } else {
+          keep(chunk);
         }
-        scope.draw();
       },
-      onProgress: (got) => status(`Capturing at ${fmtRate(sr)}… ${((100 * got) / n).toFixed(0)} %`),
+      onProgress: () => {
+        if (!trigger) status(`Capturing at ${fmtRate(sr)}… ${((100 * kept) / n).toFixed(0)} %`);
+      },
     });
-    state.source = 'Capture';
-    showCapture(cap, Array(8).fill(''), 'Capture');
+    if (trigger && !trigger.fired) {
+      cap.free();
+      status(`Stopped. No ${edge === 'either' ? 'edge' : `${edge} edge`} on D${trigCh} in ${fmtTime(trigger.waited / sr, 3)} of signal.`);
+      return;
+    }
+    state.source = trigger ? 'Triggered capture' : 'Capture';
+    showCapture(cap, Array(8).fill(''), state.source);
+    if (trigger) {
+      scope.cursors.a = triggerAt;
+      scope.draw();
+      status(`${describe()} · trigger at cursor A, ${fmtTime(triggerAt / sr, 3)} in`);
+    }
     const realtime = n / sr;
-    if (received === n && seconds > realtime * 1.05 + 0.25) {
+    if (!trigger && received === n && seconds > realtime * 1.05 + 0.25) {
       status(`${describe()} · took ${seconds.toFixed(2)} s for ${fmtTime(realtime)} of signal, so the analyser likely paused and some samples are missing. Try a lower rate or another USB port.`, { error: true });
-    } else if (received < n) {
+    } else if (kept < n) {
       status(`${describe()} · stopped early`);
     }
   } catch (e) {
@@ -507,6 +549,12 @@ function wire() {
   const depth = $('#depth');
   for (const d of DEPTHS) depth.append(new Option(`${d / 1e6} M`, String(d)));
   depth.value = String(10e6);
+  const trig = $('#trig');
+  trig.append(new Option('none', 'none'));
+  for (let i = 0; i < 8; i++) trig.append(new Option(`D${i} · CH${i + 1}`, String(i)));
+  trig.addEventListener('change', () => {
+    $('#edge').disabled = trig.value === 'none';
+  });
   rate.addEventListener('change', updateSpan);
   depth.addEventListener('change', updateSpan);
   updateSpan();
@@ -552,6 +600,12 @@ function wire() {
 
 async function main() {
   wire();
+  // Offline support on the live site; locally only with ?sw, so edits
+  // during development are never served from a stale cache.
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  if ('serviceWorker' in navigator && (!local || new URLSearchParams(location.search).has('sw'))) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
   try {
     state.core = await loadCore();
   } catch (e) {

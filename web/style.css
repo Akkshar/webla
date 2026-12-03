@@ -165,6 +165,15 @@ button.link {
   font-size: 13px;
 }
 
+/* Closed menus stay compact; the open list still shows each option's note. */
+#rate {
+  width: 7.5em;
+}
+
+#trig {
+  width: 7em;
+}
+
 .acquire__span {
   min-width: 64px;
   color: var(--ink-3);
