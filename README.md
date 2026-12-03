@@ -16,6 +16,10 @@ SPI. There is nothing to install and nothing leaves the tab.
   WASM.
 - **VCD in and out**, compatible with sigrok-cli and PulseView.
 
+**Try it:** https://akkshar.github.io/webla/ (add `?demo` to open the demo
+capture). Write-up: [Why a browser can't stream a ₹500 logic analyser above
+6 MHz on Windows](docs/windows-6mhz-ceiling.md).
+
 ## Status
 
 | Part | State |
