@@ -83,8 +83,12 @@ Needs Rust with the `wasm32-unknown-unknown` target and Node 18+.
 
 ## Using an analyser
 
-1. Windows only: install the WinUSB driver for the analyser once with
+1. Windows: install the WinUSB driver for the analyser once with
    [Zadig](https://zadig.akeo.ie/). If PulseView already works, it is there.
+   Linux: run `sh tools/linux-setup.sh` once. It adds a udev rule so your
+   user (not only root) may open the analyser, installs sigrok's firmware
+   and copies it to `~/webla-firmware/` for the file picker, and connects
+   the Chromium snap's `raw-usb` interface if you use that.
 2. Press **Connect analyser** and pick the device. The first time after
    plugging in, webla loads the fx2lafw firmware and the analyser restarts
    as a new USB device; Chrome may ask you to pick it again.

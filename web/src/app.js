@@ -524,7 +524,10 @@ async function openLink() {
 function usbHelp(e) {
   const msg = String(e?.message ?? e);
   if (/access denied|unable to claim|failed to open/i.test(msg)) {
-    return 'The browser could not open the analyser. Close PulseView or sigrok-cli if either is running; on Windows, check the WinUSB driver is installed (Zadig).';
+    const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+    return linux
+      ? 'The browser could not open the analyser. Close PulseView or sigrok-cli if either is running. Linux lets only root open USB devices until a udev rule allows it: run tools/linux-setup.sh from the webla repository, then replug the analyser.'
+      : 'The browser could not open the analyser. Close PulseView or sigrok-cli if either is running; on Windows, check the WinUSB driver is installed (Zadig).';
   }
   return msg;
 }
