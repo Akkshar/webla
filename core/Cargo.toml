@@ -1,0 +1,18 @@
+[package]
+name = "webla-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Sample storage, summary pyramid and protocol decoders for the webla browser logic analyser"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

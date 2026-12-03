@@ -1,0 +1,40 @@
+name: ci
+
+# Tests the Rust core, builds core.wasm and publishes web/ to GitHub Pages
+# from main. The fx2lafw firmware is not part of the published site: the
+# page asks the user for the .fw file from their own sigrok install.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo test --release --manifest-path core/Cargo.toml
+      - run: cargo build --release --target wasm32-unknown-unknown --manifest-path core/Cargo.toml
+      - run: cp core/target/wasm32-unknown-unknown/release/webla_core.wasm web/core.wasm
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push'
+        with:
+          path: web
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

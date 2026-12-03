@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>webla · logic analyser in the browser</title>
+    <meta
+      name="description"
+      content="Capture and decode UART, I²C and SPI with a cheap FX2 logic analyser, straight from Chrome or Edge. Nothing to install."
+    />
+    <meta name="theme-color" content="#e8ecea" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Martian+Mono:wdth,wght@87.5..112.5,400..700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="src/app.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand">
+        <span class="brand__mark">webla</span>
+        <span class="brand__tag">logic analyser</span>
+      </div>
+
+      <div class="bar__group" role="group" aria-label="Source">
+        <button id="connect" type="button">Connect analyser</button>
+        <button id="demo" type="button">Load demo</button>
+        <label class="button" for="open">Open VCD</label>
+        <input id="open" type="file" accept=".vcd" hidden />
+      </div>
+
+      <div class="bar__group acquire" id="acquire" hidden role="group" aria-label="Capture settings">
+        <label class="field">
+          <span>Rate</span>
+          <select id="rate"></select>
+        </label>
+        <label class="field">
+          <span>Samples</span>
+          <select id="depth"></select>
+        </label>
+        <span class="acquire__span" id="span"></span>
+        <button id="run" type="button" class="primary">Capture</button>
+      </div>
+
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <button id="export" type="button" disabled>Save VCD</button>
+    </header>
+
+    <main class="workspace">
+      <section class="scope" id="scope" tabindex="0" aria-label="Waveforms. Arrow keys pan, plus and minus zoom, 0 fits.">
+        <div class="scope__head">
+          <p class="readout" id="readout"></p>
+          <canvas id="ruler" aria-hidden="true"></canvas>
+        </div>
+        <div class="lanes" id="lanes"></div>
+
+        <div class="empty" id="empty">
+          <h1>Read the wires.</h1>
+          <p>
+            Plug in an FX2-based logic analyser (the 8-channel, 24&nbsp;MHz kind that costs about ₹500)
+            and press <b>Connect analyser</b>. Captures stay in this tab; nothing is uploaded.
+          </p>
+          <p>No analyser to hand? <button type="button" class="link" id="demo2">Load the demo capture</button>: 50&nbsp;ms of UART, I²C and SPI.</p>
+          <ul class="empty__notes" id="notes">
+            <li>Works in Chrome and Edge, on desktop and Android.</li>
+            <li>On Windows the analyser needs the WinUSB driver once. <a href="https://zadig.akeo.ie/" rel="noopener">Zadig</a> installs it.</li>
+            <li>Wire CH1 on the analyser's label to the first signal: it shows up as D0.</li>
+          </ul>
+        </div>
+      </section>
+
+      <aside class="side" aria-label="Decoders and results">
+        <section class="panel">
+          <div class="panel__head">
+            <h2>Decoders</h2>
+            <div class="add" role="group" aria-label="Add decoder">
+              <button type="button" data-add="uart">+ UART</button>
+              <button type="button" data-add="i2c">+ I²C</button>
+              <button type="button" data-add="spi">+ SPI</button>
+            </div>
+          </div>
+          <div id="decoders" class="decoders"></div>
+        </section>
+        <section class="panel panel--grow">
+          <div class="panel__head">
+            <h2>Decoded</h2>
+            <span class="panel__note" id="results-note"></span>
+          </div>
+          <pre class="terminal" id="terminal" hidden></pre>
+          <ol class="results" id="results"></ol>
+        </section>
+      </aside>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "webla-tools",
+  "private": true,
+  "type": "module",
+  "description": "Hardware test for webla's WebUSB driver (node-usb provides navigator.usb outside the browser)",
+  "dependencies": {
+    "usb": "^2.19.2"
+  }
+}

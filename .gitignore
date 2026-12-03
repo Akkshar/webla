@@ -1,0 +1,6 @@
+core/target/
+web/core.wasm
+web/firmware/
+node_modules/
+*.vcd
+.claude/
