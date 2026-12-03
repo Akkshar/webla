@@ -6,6 +6,8 @@ phone, open the page in Chrome or Edge, capture, and decode UART, I²C, SPI,
 1-Wire, WS2812 and CAN. There is nothing to install and nothing leaves the
 tab.
 
+![webla decoding UART text and an I²C transaction from the serial-bus demo](docs/img/demo-serial.png)
+
 **Decoders** (all in Rust, each tested against signals generated in `core/src/demo.rs`):
 
 | Protocol | What it shows |
@@ -44,6 +46,8 @@ browsers never send to a server. The 320,000-sample sensors demo is a
 [serial-bus demo](https://akkshar.github.io/webla/?demo) ·
 [sensors and LEDs demo](https://akkshar.github.io/webla/?demo=sensors). Write-up: [Why a browser can't stream a ₹500 logic analyser above
 6 MHz on Windows](docs/windows-6mhz-ceiling.md).
+
+![The sensors demo: a DS18B20 conversation on 1-Wire decoded down to its scratchpad bytes, with WS2812 and CAN below](docs/img/demo-sensors.png)
 
 ## Status
 
