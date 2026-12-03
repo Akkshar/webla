@@ -795,6 +795,16 @@ async function main() {
   // during development are never served from a stale cache.
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);
   if ('serviceWorker' in navigator && (!local || new URLSearchParams(location.search).has('sw'))) {
+    // When a newer service worker replaces an older one, reload once so
+    // the page and its scripts all come from the same deploy.
+    const updating = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (updating && !reloaded) {
+        reloaded = true;
+        location.reload();
+      }
+    });
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   try {

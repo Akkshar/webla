@@ -1,7 +1,11 @@
-// Offline support: serve the app from cache, refresh the cache in the
-// background (stale-while-revalidate). Only same-origin files and the two
-// Google Fonts hosts are cached; captures never leave the page.
-const CACHE = 'webla-v1';
+// Offline support. Network first: online, every file comes fresh from the
+// server (so a deploy is never mixed with older cached files); offline,
+// the last copy of each file is served from the cache.
+//
+// Our own files are cached under their path without the query string, so
+// /webla/?demo=sensors and /webla/ share one entry. (v1 cached by full
+// URL and could pair an old index.html with a new app.js.)
+const CACHE = 'webla-v2';
 const SHELL = [
   './',
   'index.html',
@@ -41,21 +45,19 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   const own = url.origin === self.location.origin;
   if (!own && !/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return;
+  const key = own ? url.origin + url.pathname : req;
   e.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      // ?demo and other query strings share the cached page.
-      const hit = await cache.match(req, { ignoreSearch: own });
-      const fresh = fetch(req)
-        .then((res) => {
-          if (res.ok) cache.put(req, res.clone());
-          return res;
-        })
-        .catch(() => hit);
-      if (hit) {
-        e.waitUntil(fresh);
-        return hit;
+    (async () => {
+      const cache = await caches.open(CACHE);
+      try {
+        const res = await fetch(req);
+        if (res.ok) e.waitUntil(cache.put(key, res.clone()));
+        return res;
+      } catch (err) {
+        const hit = await cache.match(key);
+        if (hit) return hit;
+        throw err;
       }
-      return fresh;
-    }),
+    })(),
   );
 });
