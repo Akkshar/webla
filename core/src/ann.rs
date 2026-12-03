@@ -47,3 +47,36 @@ pub const I2C_NAK: u16 = 17;
 pub const SPI_MOSI: u16 = 20;
 pub const SPI_MISO: u16 = 21;
 pub const SPI_TRANSFER: u16 = 22;
+
+pub const OW_RESET: u16 = 30;
+pub const OW_PRESENCE: u16 = 31;
+pub const OW_NO_PRESENCE: u16 = 32;
+pub const OW_ROM_CMD: u16 = 33;
+pub const OW_ROM_BYTE: u16 = 34;
+pub const OW_FUNC_CMD: u16 = 35;
+pub const OW_DATA: u16 = 36;
+/// DS18B20 temperature: value = raw i16 (°C × 16) as u16.
+pub const OW_TEMP: u16 = 37;
+pub const OW_CRC_OK: u16 = 38;
+/// value = the CRC the data should have had.
+pub const OW_CRC_BAD: u16 = 39;
+
+/// value = index << 24 | 0xRRGGBB.
+pub const WS_LED: u16 = 40;
+/// value = number of LEDs in the frame.
+pub const WS_FRAME: u16 = 41;
+/// value = leftover bits at the end of a frame.
+pub const WS_PARTIAL: u16 = 42;
+
+pub const CAN_ID: u16 = 50;
+pub const CAN_ID_EXT: u16 = 51;
+pub const CAN_RTR: u16 = 52;
+pub const CAN_DLC: u16 = 53;
+pub const CAN_DATA: u16 = 54;
+pub const CAN_CRC_OK: u16 = 55;
+/// value = the CRC the frame should have had.
+pub const CAN_CRC_BAD: u16 = 56;
+pub const CAN_ACK: u16 = 57;
+pub const CAN_NAK: u16 = 58;
+pub const CAN_STUFF_ERR: u16 = 59;
+pub const CAN_FORM_ERR: u16 = 60;

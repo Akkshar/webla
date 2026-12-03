@@ -29,7 +29,11 @@
 
       <div class="bar__group" role="group" aria-label="Source">
         <button id="connect" type="button">Connect analyser</button>
-        <button id="demo" type="button">Load demo</button>
+        <select id="demo" class="button" aria-label="Load a demo capture">
+          <option value="">Load demo…</option>
+          <option value="buses">Serial buses: UART, I²C, SPI</option>
+          <option value="sensors">Sensors and LEDs: 1-Wire, WS2812, CAN</option>
+        </select>
         <label class="button" for="open">Open VCD</label>
         <input id="open" type="file" accept=".vcd" hidden />
       </div>
@@ -57,7 +61,10 @@
       </div>
 
       <p class="status" id="status" role="status" aria-live="polite"></p>
-      <button id="export" type="button" disabled>Save VCD</button>
+      <div class="bar__group">
+        <button id="share" type="button" disabled title="A link that carries the whole capture, its decoders and the view">Copy link</button>
+        <button id="export" type="button" disabled>Save VCD</button>
+      </div>
     </header>
 
     <main class="workspace">
@@ -74,7 +81,12 @@
             Plug in an FX2-based logic analyser (the 8-channel, 24&nbsp;MHz kind that costs about ₹500)
             and press <b>Connect analyser</b>. Captures stay in this tab; nothing is uploaded.
           </p>
-          <p>No analyser to hand? <button type="button" class="link" id="demo2">Load the demo capture</button>: 50&nbsp;ms of UART, I²C and SPI.</p>
+          <p>
+            No analyser to hand? Open a demo capture:
+            <button type="button" class="link" data-demo="buses">serial buses</button> (UART, I²C, SPI) or
+            <button type="button" class="link" data-demo="sensors">sensors and LEDs</button> (a DS18B20 on 1-Wire,
+            a WS2812 strip, CAN at 500&nbsp;kbit/s, a bouncing button).
+          </p>
           <ul class="empty__notes" id="notes">
             <li>Works in Chrome and Edge, on desktop and Android.</li>
             <li>On Windows the analyser needs the WinUSB driver once. <a href="https://zadig.akeo.ie/" rel="noopener">Zadig</a> installs it.</li>
@@ -87,13 +99,24 @@
         <section class="panel">
           <div class="panel__head">
             <h2>Decoders</h2>
-            <div class="add" role="group" aria-label="Add decoder">
-              <button type="button" data-add="uart">+ UART</button>
-              <button type="button" data-add="i2c">+ I²C</button>
-              <button type="button" data-add="spi">+ SPI</button>
-            </div>
+            <select id="add" aria-label="Add a decoder">
+              <option value="">+ Add decoder</option>
+              <option value="uart">UART</option>
+              <option value="i2c">I²C</option>
+              <option value="spi">SPI</option>
+              <option value="onewire">1-Wire (DS18B20)</option>
+              <option value="ws2812">WS2812 / NeoPixel</option>
+              <option value="can">CAN</option>
+            </select>
           </div>
           <div id="decoders" class="decoders"></div>
+        </section>
+        <section class="panel panel--measure">
+          <div class="panel__head">
+            <h2>Measure</h2>
+            <span class="panel__note" id="measure-note"></span>
+          </div>
+          <table class="measure" id="measure"></table>
         </section>
         <section class="panel panel--grow">
           <div class="panel__head">

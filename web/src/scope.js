@@ -22,6 +22,16 @@ const TONES = {
   span: { fill: 'rgba(22,26,27,0.03)', stroke: 'rgba(22,26,27,0.35)', text: '#4a5356' },
 };
 
+/** A WS2812 LED box drawn in the LED's own colour, with readable text. */
+function colorTone(v) {
+  const r = (v >> 16) & 0xff;
+  const g = (v >> 8) & 0xff;
+  const b = v & 0xff;
+  const fill = `rgb(${r},${g},${b})`;
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 140;
+  return { fill, stroke: 'rgba(22,26,27,0.45)', text: light ? '#161a1b' : '#ffffff' };
+}
+
 const UNITS = [
   [1, 's'],
   [1e-3, 'ms'],
@@ -225,6 +235,15 @@ export class Scope {
       this.#overlay(ctx, W, H);
     }
     this.#updateReadout();
+    this.onChange?.();
+  }
+
+  /** Visible sample range, or the span between cursors A and B when both are set. */
+  get range() {
+    const { a, b } = this.cursors;
+    if (a != null && b != null && a !== b) return { start: Math.min(a, b), end: Math.max(a, b), cursors: true };
+    const len = this.capture?.length ?? 0;
+    return { start: Math.max(0, Math.floor(this.start)), end: Math.min(len, Math.ceil(this.start + this.viewSamples)), cursors: false };
   }
 
   #grid(ctx, W, H, { step, first }) {
@@ -346,7 +365,7 @@ export class Scope {
         const x1 = (anns.end[k] - this.start) / spp;
         if (x1 < 0) continue;
         const info = KINDS[anns.kind[k]] ?? KINDS[1];
-        const tone = TONES[info.tone];
+        const tone = info.tone === 'color' ? colorTone(anns.value[k]) : TONES[info.tone];
         if (x1 - x0 < 3 * d) {
           const px = Math.floor(x0);
           if (px === lastPx) continue;
@@ -484,7 +503,9 @@ export class Scope {
     const onCanvas = (e) => e.target instanceof HTMLCanvasElement;
     el.addEventListener('pointerdown', (e) => {
       if (!this.capture || !onCanvas(e) || e.button !== 0) return;
-      drag = { x: e.clientX, start: this.start, moved: false };
+      // Remember the lane now: once the pointer is captured, later events
+      // target the container, not the canvas.
+      drag = { x: e.clientX, start: this.start, moved: false, lane: this.lanes.find((l) => l.canvas === e.target) };
       el.setPointerCapture(e.pointerId);
     });
     el.addEventListener('pointermove', (e) => {
@@ -504,8 +525,13 @@ export class Scope {
     el.addEventListener('pointerup', (e) => {
       if (!drag) return;
       el.classList.remove('is-panning');
-      if (!drag.moved && onCanvas(e)) {
-        const s = Math.max(0, Math.round(this.#sampleAt(e.clientX).sample));
+      if (!drag.moved && drag.lane) {
+        let s = Math.max(0, Math.round(this.#sampleAt(e.clientX).sample));
+        // On a channel lane, snap to an edge within 8 px.
+        if (drag.lane.kind === 'channel') {
+          const snap = this.capture.nearestEdge(drag.lane.ch, s, Math.max(2, 8 * this.spp));
+          if (snap >= 0) s = snap;
+        }
         if (e.shiftKey) this.cursors.b = s;
         else this.cursors.a = s;
       }

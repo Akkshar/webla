@@ -6,12 +6,17 @@
 //! negative i32.
 
 pub mod ann;
+pub mod can;
 pub mod capture;
 pub mod demo;
 pub mod i2c;
+pub mod measure;
+pub mod onewire;
+pub mod share;
 pub mod spi;
 pub mod uart;
 pub mod vcd;
+pub mod ws2812;
 
 use ann::Ann;
 use capture::Capture;
@@ -257,11 +262,93 @@ pub unsafe extern "C" fn wl_anns_free(v: *mut Vec<Ann>) {
     }
 }
 
+/// # Safety
+/// `c` must be a live capture pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wl_decode_onewire(c: *const Capture, ch: u8) -> *mut Vec<Ann> {
+    boxed(onewire::decode(unsafe { r(c) }, ch.min(7)))
+}
+
+/// # Safety
+/// `c` must be a live capture pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wl_decode_ws2812(c: *const Capture, ch: u8) -> *mut Vec<Ann> {
+    boxed(ws2812::decode(unsafe { r(c) }, ch.min(7)))
+}
+
+/// # Safety
+/// `c` must be a live capture pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wl_decode_can(c: *const Capture, ch: u8, bitrate: f64, sample_point: f64, invert: u32) -> *mut Vec<Ann> {
+    let cfg = can::CanCfg {
+        ch: ch.min(7),
+        bitrate,
+        sample_point,
+        invert: invert != 0,
+    };
+    boxed(can::decode(unsafe { r(c) }, &cfg))
+}
+
+// ---- measurements -----------------------------------------------------------
+
+/// Write the 11 fields of `measure::Stats` (in `to_array` order) to `out`.
+///
+/// # Safety
+/// `c` live; `out` must point to 11 writable f64s.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wl_measure(c: *const Capture, ch: u8, start: f64, end: f64, out: *mut f64) {
+    let s = measure::measure(unsafe { r(c) }, ch.min(7), start.max(0.0) as usize, end.max(0.0) as usize);
+    unsafe { std::slice::from_raw_parts_mut(out, 11) }.copy_from_slice(&s.to_array());
+}
+
+/// Nearest edge on `ch` within `radius` samples of `at`; -1 if none.
+///
+/// # Safety
+/// `c` must be a live capture pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wl_nearest_edge(c: *const Capture, ch: u8, at: f64, radius: f64) -> f64 {
+    measure::nearest_edge(unsafe { r(c) }, ch.min(7), at.max(0.0) as usize, radius.max(0.0) as usize).map_or(-1.0, |e| e as f64)
+}
+
 // ---- demo and files -------------------------------------------------------
 
 #[unsafe(no_mangle)]
 pub extern "C" fn wl_demo() -> *mut Capture {
     boxed(demo::demo_capture())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn wl_demo_sensors() -> *mut Capture {
+    boxed(demo::demo_sensors())
+}
+
+/// Encode the capture for a share link into the text buffer (raw bytes,
+/// not UTF-8); returns the length.
+///
+/// # Safety
+/// `c` must be a live capture pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wl_share_encode(c: *const Capture, nch: u8) -> usize {
+    let bytes = share::encode(unsafe { r(c) }, nch);
+    let n = bytes.len();
+    TEXT.with(|t| *t.borrow_mut() = bytes);
+    n
+}
+
+/// Decode a share-link payload; null on error (message in the text buffer).
+///
+/// # Safety
+/// `ptr` must point to `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wl_share_decode(ptr: *const u8, len: usize) -> *mut Capture {
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    match share::decode(bytes) {
+        Ok(c) => boxed(c),
+        Err(e) => {
+            set_text(&e);
+            std::ptr::null_mut()
+        }
+    }
 }
 
 /// Parse a VCD file from `len` bytes at `ptr`. Returns null on error (the

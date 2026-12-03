@@ -134,6 +134,140 @@ impl Tracks {
         }
     }
 
+    // ---- 1-Wire (standard speed; the bus idles high) ----
+
+    /// Reset pulse plus a device's presence reply; returns the end of the
+    /// presence window.
+    pub fn onewire_reset(&mut self, ch: u8, t: f64) -> f64 {
+        self.set(ch, t, false);
+        self.set(ch, t + 480e-6, true);
+        self.set(ch, t + 510e-6, false); // device answers after 30 µs
+        self.set(ch, t + 630e-6, true); // for 120 µs
+        t + 960e-6
+    }
+
+    /// One 70 µs write slot.
+    pub fn onewire_write_bit(&mut self, ch: u8, t: f64, one: bool) -> f64 {
+        self.set(ch, t, false);
+        self.set(ch, t + if one { 6e-6 } else { 60e-6 }, true);
+        t + 70e-6
+    }
+
+    /// One read slot: the master pulls low for 6 µs; a device sending 0
+    /// holds the line low until 30 µs.
+    pub fn onewire_read_bit(&mut self, ch: u8, t: f64, one: bool) -> f64 {
+        self.set(ch, t, false);
+        self.set(ch, t + if one { 6e-6 } else { 30e-6 }, true);
+        t + 70e-6
+    }
+
+    pub fn onewire_byte(&mut self, ch: u8, t: f64, b: u8) -> f64 {
+        (0..8).fold(t, |at, i| self.onewire_write_bit(ch, at, b >> i & 1 == 1))
+    }
+
+    pub fn onewire_read_byte(&mut self, ch: u8, t: f64, b: u8) -> f64 {
+        (0..8).fold(t, |at, i| self.onewire_read_bit(ch, at, b >> i & 1 == 1))
+    }
+
+    /// Reset, SKIP ROM, READ SCRATCHPAD, then the device's 9 bytes.
+    pub fn onewire_read_scratchpad(&mut self, ch: u8, t: f64, pad: &[u8; 9]) -> f64 {
+        let mut at = self.onewire_reset(ch, t);
+        at = self.onewire_byte(ch, at, crate::onewire::CMD_SKIP_ROM);
+        at = self.onewire_byte(ch, at, crate::onewire::FN_READ_SCRATCHPAD);
+        for &b in pad {
+            at = self.onewire_read_byte(ch, at, b);
+        }
+        at
+    }
+
+    // ---- WS2812 (800 kHz, idles low) ----
+
+    /// One frame of LEDs given as 0xRRGGBB; returns the end of the last bit.
+    pub fn ws2812_frame(&mut self, ch: u8, t: f64, rgb: &[u32]) -> f64 {
+        let mut at = t;
+        for &c in rgb {
+            let grb = ((c >> 8 & 0xFF) << 16) | ((c >> 16 & 0xFF) << 8) | (c & 0xFF);
+            for i in (0..24).rev() {
+                let one = grb >> i & 1 == 1;
+                self.set(ch, at, true);
+                self.set(ch, at + if one { 0.8e-6 } else { 0.4e-6 }, false);
+                at += 1.25e-6;
+            }
+        }
+        at
+    }
+
+    // ---- CAN (recessive = high) ----
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn can_frame(&mut self, ch: u8, t: f64, bitrate: f64, id: u32, ext: bool, rtr: bool, data: &[u8], ack: bool) -> f64 {
+        self.can_frame_with(ch, t, bitrate, id, ext, rtr, data, ack, usize::MAX)
+    }
+
+    /// As `can_frame`, flipping CRC bit `corrupt_crc_bit` (usize::MAX: none).
+    #[allow(clippy::too_many_arguments)]
+    pub fn can_frame_with(
+        &mut self,
+        ch: u8,
+        t: f64,
+        bitrate: f64,
+        id: u32,
+        ext: bool,
+        rtr: bool,
+        data: &[u8],
+        ack: bool,
+        corrupt_crc_bit: usize,
+    ) -> f64 {
+        let mut bits = vec![false]; // SOF
+        let push = |bits: &mut Vec<bool>, v: u32, n: u32| bits.extend((0..n).rev().map(|i| v >> i & 1 == 1));
+        if ext {
+            push(&mut bits, id >> 18 & 0x7FF, 11);
+            bits.extend([true, true]); // SRR, IDE
+            push(&mut bits, id & 0x3FFFF, 18);
+            bits.extend([rtr, false, false]); // RTR, r1, r0
+        } else {
+            push(&mut bits, id & 0x7FF, 11);
+            bits.extend([rtr, false, false]); // RTR, IDE, r0
+        }
+        push(&mut bits, data.len().min(8) as u32, 4);
+        if !rtr {
+            for &b in data.iter().take(8) {
+                push(&mut bits, b as u32, 8);
+            }
+        }
+        let crc = crate::can::crc15(bits.iter().copied());
+        let first_crc = bits.len();
+        push(&mut bits, crc as u32, 15);
+        if corrupt_crc_bit < 15 {
+            bits[first_crc + corrupt_crc_bit] ^= true;
+        }
+        // Bit stuffing over SOF..CRC.
+        let mut wire = Vec::with_capacity(bits.len() + bits.len() / 4);
+        let (mut run, mut last) = (0, !bits[0]);
+        for b in bits {
+            wire.push(b);
+            if b == last {
+                run += 1;
+            } else {
+                last = b;
+                run = 1;
+            }
+            if run == 5 {
+                wire.push(!b);
+                last = !b;
+                run = 1;
+            }
+        }
+        wire.push(true); // CRC delimiter
+        wire.push(!ack); // ACK slot: a receiver drives it dominant
+        wire.extend([true; 1 + 7 + 3]); // ACK delimiter, EOF, intermission
+        let bit = 1.0 / bitrate;
+        for (k, &b) in wire.iter().enumerate() {
+            self.set(ch, t + k as f64 * bit, b);
+        }
+        t + wire.len() as f64 * bit
+    }
+
     pub fn render(&self, duration: f64) -> Capture {
         let n = (duration * self.sr).ceil() as usize;
         let mut samples = vec![0u8; n];
@@ -221,10 +355,90 @@ pub fn demo_capture() -> Capture {
     t.render(50e-3)
 }
 
+/// DS18B20 scratchpad for a temperature, with its real CRC.
+pub fn ds18b20_scratchpad(temp_c: f64) -> [u8; 9] {
+    let raw = (temp_c * 16.0).round() as i16;
+    let [lsb, msb] = raw.to_le_bytes();
+    let mut pad = [lsb, msb, 0x4B, 0x46, 0x7F, 0xFF, 0x0C, 0x10, 0];
+    pad[8] = crate::onewire::crc8(&pad[..8]);
+    pad
+}
+
+/// Channel map of the sensors demo (mirrored in web/src/app.js).
+pub const S_ONEWIRE: u8 = 0;
+pub const S_WS2812: u8 = 1;
+pub const S_CAN: u8 = 2;
+pub const S_BUTTON: u8 = 3;
+
+/// The second demo: a DS18B20 being read, a WS2812 strip being animated,
+/// CAN traffic at 500 kbit/s, and a bouncing push button. 40 ms at 8 MHz.
+pub fn demo_sensors() -> Capture {
+    let sr = 8e6;
+    let mut t = Tracks::new(sr);
+    t.set_initial(S_ONEWIRE, true);
+    t.set_initial(S_CAN, true);
+    t.set_initial(S_BUTTON, true);
+
+    // 1-Wire: convert, then read 23.5 °C.
+    let mut at = t.onewire_reset(S_ONEWIRE, 0.3e-3);
+    at = t.onewire_byte(S_ONEWIRE, at, crate::onewire::CMD_SKIP_ROM);
+    at = t.onewire_byte(S_ONEWIRE, at, 0x44); // Convert T
+    t.onewire_read_scratchpad(S_ONEWIRE, at + 2e-3, &ds18b20_scratchpad(23.5));
+
+    // WS2812: an 8-LED rainbow that rotates every 5 ms.
+    let rainbow = [0xFF0000, 0xFF7F00, 0xFFFF00, 0x00FF00, 0x00FFFF, 0x0000FF, 0x7F00FF, 0xFF00FF];
+    for k in 0..8 {
+        let frame: Vec<u32> = (0..8).map(|i| rainbow[(i + k) % 8]).collect();
+        t.ws2812_frame(S_WS2812, 0.5e-3 + k as f64 * 5e-3, &frame);
+    }
+
+    // CAN: engine speed, a 29-bit diagnostic frame, a remote request, and
+    // one frame nobody acknowledges.
+    let mut at = 1.0e-3;
+    for k in 0..6u32 {
+        let rpm = 800 + 350 * k;
+        at = t.can_frame(S_CAN, at, 500e3, 0x0C0, false, false, &[(rpm >> 8) as u8, rpm as u8, 0x5A, k as u8], true) + 2.8e-3;
+        at = t.can_frame(S_CAN, at, 500e3, 0x18DAF110, true, false, &[0x02, 0x10, 0x03, 0x55, 0x55, 0x55, 0x55, 0x55], true) + 1.2e-3;
+    }
+    at = t.can_frame(S_CAN, at, 500e3, 0x321, false, true, &[0; 2], true) + 0.3e-3;
+    t.can_frame(S_CAN, at, 500e3, 0x7FF, false, false, &[0xCA, 0xFE], false);
+
+    // A push button pressed at 12 ms with 1.2 ms of contact bounce.
+    let mut b = 12e-3;
+    for w in [40e-6, 90e-6, 25e-6, 160e-6, 60e-6, 300e-6] {
+        t.set(S_BUTTON, b, false);
+        t.set(S_BUTTON, b + w, true);
+        b += w + 120e-6;
+    }
+    t.set(S_BUTTON, b, false);
+    t.set(S_BUTTON, 30e-3, true);
+    t.render(40e-3)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ann;
+
+    #[test]
+    fn sensors_demo_decodes() {
+        let cap = demo_sensors();
+        let ow = crate::onewire::decode(&cap, S_ONEWIRE);
+        let temp = ow.iter().find(|a| a.kind == ann::OW_TEMP).unwrap();
+        assert_eq!(temp.value as u16 as i16, 376);
+        assert!(ow.iter().any(|a| a.kind == ann::OW_CRC_OK));
+        assert_eq!(ow.iter().filter(|a| a.kind == ann::OW_PRESENCE).count(), 2);
+
+        let ws = crate::ws2812::decode(&cap, S_WS2812);
+        assert_eq!(ws.iter().filter(|a| a.kind == ann::WS_LED).count(), 64);
+        assert_eq!(ws.iter().find(|a| a.kind == ann::WS_LED).unwrap().value, 0xFF0000);
+
+        let can = crate::can::decode(&cap, &crate::can::CanCfg::new(S_CAN, 500e3));
+        assert_eq!(can.iter().filter(|a| a.kind == ann::CAN_CRC_OK).count(), 14);
+        assert_eq!(can.iter().filter(|a| a.kind == ann::CAN_ID_EXT).count(), 6);
+        assert_eq!(can.iter().filter(|a| a.kind == ann::CAN_NAK).count(), 1);
+        assert!(!can.iter().any(|a| a.kind == ann::CAN_STUFF_ERR || a.kind == ann::CAN_FORM_ERR));
+    }
 
     #[test]
     fn demo_uart_text_decodes_exactly() {

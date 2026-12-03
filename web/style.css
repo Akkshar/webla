@@ -174,6 +174,11 @@ button.link {
   width: 7em;
 }
 
+#demo {
+  width: 9.5em;
+  padding: 6px 8px;
+}
+
 .acquire__span {
   min-width: 64px;
   color: var(--ink-3);
@@ -393,8 +398,63 @@ button.link {
 }
 
 .panel:first-child {
-  max-height: 55%;
+  max-height: 42%;
   overflow: auto;
+}
+
+.panel--measure {
+  max-height: 28%;
+  overflow: auto;
+}
+
+#add {
+  padding: 4px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--raised);
+  font-size: 12.5px;
+}
+
+.measure {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 12px/1.3 var(--mono);
+}
+
+.measure th {
+  padding: 2px 4px 4px;
+  color: var(--ink-3);
+  font: 600 11px var(--ui);
+  text-align: left;
+}
+
+.measure__main td {
+  padding: 4px 4px 1px;
+  border-top: 1px solid var(--rule-soft);
+  white-space: nowrap;
+}
+
+.measure__detail td {
+  padding: 0 4px 4px 18px;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.measure .dot,
+.swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: 0;
+}
+
+.swatch {
+  width: 11px;
+  height: 11px;
+  border: 1px solid rgba(22, 26, 27, 0.25);
+  vertical-align: -1px;
 }
 
 .panel--grow {
@@ -549,6 +609,11 @@ button.link {
   background: none;
   font: inherit;
   text-align: left;
+  white-space: normal;
+}
+
+.results {
+  overflow-x: hidden;
 }
 
 .results button:hover {

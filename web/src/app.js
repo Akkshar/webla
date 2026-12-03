@@ -1,11 +1,33 @@
 import { loadCore } from './core.js';
 import { Scope, fmtRate, fmtTime } from './scope.js';
 import { Fx2Lafw, RATES } from './fx2lafw.js';
-import { KINDS, ROWS, UART_DATA } from './kinds.js';
+import { KINDS, MAIN, ROWS, UART_DATA, WS_LED, rgbOf } from './kinds.js';
 import { Trigger } from './trigger.js';
+import { WIRES } from './scope.js';
 
 const $ = (s) => document.querySelector(s);
-const DEMO_NAMES = ['UART TX', 'I²C SCL', 'I²C SDA', 'SPI SCK', 'SPI MOSI', 'SPI MISO', 'SPI CS#', 'PWM 1 kHz'];
+const DEMOS = {
+  buses: {
+    source: 'Demo: serial buses',
+    load: (core) => core.demo(),
+    names: ['UART TX', 'I²C SCL', 'I²C SDA', 'SPI SCK', 'SPI MOSI', 'SPI MISO', 'SPI CS#', 'PWM 1 kHz'],
+    decoders: [
+      ['uart', { ch: 0, baud: 115200 }],
+      ['i2c', { scl: 1, sda: 2 }],
+      ['spi', { clk: 3, mosi: 4, miso: 5, cs: 6 }],
+    ],
+  },
+  sensors: {
+    source: 'Demo: sensors and LEDs',
+    load: (core) => core.demoSensors(),
+    names: ['1-Wire DQ (DS18B20)', 'WS2812 DIN', 'CAN RX 500k', 'Button', '', '', '', ''],
+    decoders: [
+      ['onewire', { ch: 0 }],
+      ['ws2812', { ch: 1 }],
+      ['can', { ch: 2, bitrate: 500e3 }],
+    ],
+  },
+};
 const DEPTHS = [1e6, 2e6, 5e6, 10e6, 20e6, 50e6, 100e6];
 const RESULT_LIMIT = 2000;
 // WinUSB leaves gaps between reads; the FX2's 2 KB FIFO overflows above
@@ -62,20 +84,19 @@ function showCapture(capture, names, source) {
   state.channels = names.map((name, index) => ({ index, name }));
   $('#empty').hidden = true;
   $('#export').disabled = false;
+  $('#share').disabled = false;
   scope.setCapture(capture, state.channels);
   redecodeAll();
   status(describe());
 }
 
-function loadDemo() {
-  showCapture(state.core.demo(), DEMO_NAMES, 'Demo capture');
-  if (state.decoders.length === 0) {
-    addDecoder('uart', { ch: 0, baud: 115200 }, false);
-    addDecoder('i2c', { scl: 1, sda: 2 }, false);
-    addDecoder('spi', { clk: 3, mosi: 4, miso: 5, cs: 6 }, false);
-    state.selected = state.decoders[0].id;
-    redecodeAll();
-  }
+function loadDemo(which = 'buses') {
+  const d = DEMOS[which] ?? DEMOS.buses;
+  state.decoders = [];
+  showCapture(d.load(state.core), d.names, d.source);
+  for (const [type, cfg] of d.decoders) addDecoder(type, cfg, false);
+  state.selected = state.decoders[0].id;
+  redecodeAll();
 }
 
 async function openFile(file) {
@@ -105,9 +126,12 @@ const DEFAULTS = {
   uart: { ch: 0, baud: 115200, dataBits: 8, parity: 0, stopBits: 1, invert: false },
   i2c: { scl: 0, sda: 1 },
   spi: { clk: 0, mosi: 1, miso: 2, cs: 3, mode: 0, msbFirst: true, bits: 8 },
+  onewire: { ch: 0 },
+  ws2812: { ch: 0 },
+  can: { ch: 0, bitrate: 500e3, samplePoint: 0.75, invert: false },
 };
 
-const NAMES = { uart: 'UART', i2c: 'I²C', spi: 'SPI' };
+const NAMES = { uart: 'UART', i2c: 'I²C', spi: 'SPI', onewire: '1-Wire', ws2812: 'WS2812', can: 'CAN' };
 
 function addDecoder(type, overrides = {}, decode = true) {
   const dec = { id: state.nextId++, type, cfg: { ...DEFAULTS[type], ...overrides }, anns: null, ms: 0 };
@@ -124,6 +148,9 @@ function label(dec) {
   const c = dec.cfg;
   if (dec.type === 'uart') return { title: `UART D${c.ch}`, sub: `${c.baud} baud` };
   if (dec.type === 'i2c') return { title: `I²C D${c.scl}/D${c.sda}`, sub: 'SCL / SDA' };
+  if (dec.type === 'onewire') return { title: `1-Wire D${c.ch}`, sub: 'standard speed' };
+  if (dec.type === 'ws2812') return { title: `WS2812 D${c.ch}`, sub: 'LED colours' };
+  if (dec.type === 'can') return { title: `CAN D${c.ch}`, sub: `${c.bitrate / 1000} kbit/s` };
   return { title: `SPI D${c.clk}`, sub: `mode ${c.mode} · MOSI MISO CS` };
 }
 
@@ -134,9 +161,15 @@ function runDecoder(dec) {
     return;
   }
   const t0 = performance.now();
-  if (dec.type === 'uart') dec.anns = cap.decodeUart(dec.cfg);
-  else if (dec.type === 'i2c') dec.anns = cap.decodeI2c(dec.cfg);
-  else dec.anns = cap.decodeSpi(dec.cfg);
+  const run = {
+    uart: () => cap.decodeUart(dec.cfg),
+    i2c: () => cap.decodeI2c(dec.cfg),
+    spi: () => cap.decodeSpi(dec.cfg),
+    onewire: () => cap.decodeOnewire(dec.cfg),
+    ws2812: () => cap.decodeWs2812(dec.cfg),
+    can: () => cap.decodeCan(dec.cfg),
+  };
+  dec.anns = run[dec.type]();
   dec.ms = performance.now() - t0;
 }
 
@@ -202,8 +235,7 @@ function renderDecoderCards() {
     const meta = document.createElement('span');
     meta.className = 'dec__meta';
     if (dec.anns) {
-      const n = countMain(dec);
-      meta.textContent = `${n.toLocaleString()} ${dec.type === 'i2c' ? 'bytes' : dec.type === 'spi' ? 'words' : 'bytes'} · ${dec.ms.toFixed(1)} ms`;
+      meta.textContent = `${countMain(dec).toLocaleString()} ${MAIN[dec.type].unit} · ${dec.ms.toFixed(1)} ms`;
     }
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -261,6 +293,17 @@ function renderDecoderCards() {
     } else if (dec.type === 'i2c') {
       fields.append(field('SCL', bind(channelSelect(c.scl), 'scl')));
       fields.append(field('SDA', bind(channelSelect(c.sda), 'sda')));
+    } else if (dec.type === 'onewire' || dec.type === 'ws2812') {
+      fields.append(field(dec.type === 'onewire' ? 'Data line (DQ)' : 'Data in (DIN)', bind(channelSelect(c.ch), 'ch'), true));
+    } else if (dec.type === 'can') {
+      fields.append(field('Channel', bind(channelSelect(c.ch), 'ch')));
+      fields.append(
+        field('Bit rate', bind(optionSelect([[125e3, '125 kbit/s'], [250e3, '250 kbit/s'], [500e3, '500 kbit/s'], [1e6, '1 Mbit/s']], c.bitrate), 'bitrate')),
+      );
+      fields.append(
+        field('Sample point', bind(optionSelect([[0.6, '60 %'], [0.7, '70 %'], [0.75, '75 %'], [0.8, '80 %'], [0.875, '87.5 %']], c.samplePoint), 'samplePoint')),
+      );
+      fields.append(field('Idle', bind(optionSelect([[0, 'high (RX pin)'], [1, 'low (inverted)']], c.invert ? 1 : 0), 'invert', (v) => v === '1')));
     } else {
       fields.append(field('Clock', bind(channelSelect(c.clk), 'clk')));
       fields.append(field('MOSI', bind(channelSelect(c.mosi, { optional: true }), 'mosi')));
@@ -277,11 +320,9 @@ function renderDecoderCards() {
 
 function countMain(dec) {
   const a = dec.anns;
+  const kinds = MAIN[dec.type].kinds;
   let n = 0;
-  for (let i = 0; i < a.length; i++) {
-    const k = a.kind[i];
-    if (k === UART_DATA || k === 15 || k === 13 || k === 14 || k === 20) n++;
-  }
+  for (let i = 0; i < a.length; i++) if (kinds.includes(a.kind[i])) n++;
   return n;
 }
 
@@ -322,6 +363,12 @@ function renderResults() {
     const v = document.createElement('span');
     v.textContent = info.list(a.value[i]);
     if (info.tone === 'error' || info.tone === 'nak') v.className = 'error';
+    if (a.kind[i] === WS_LED) {
+      const sw = document.createElement('i');
+      sw.className = 'swatch';
+      sw.style.background = rgbOf(a.value[i]);
+      v.prepend(sw);
+    }
     b.append(t, v);
     b.addEventListener('click', () => scope.goTo((a.start[i] + a.end[i]) / 2, a.end[i] - a.start[i]));
     li.append(b);
@@ -334,6 +381,142 @@ function renderResults() {
     frag.append(more);
   }
   list.append(frag);
+}
+
+// ---- measurements -------------------------------------------------------
+
+let measureTimer = 0;
+
+function span(min, max) {
+  if (!(max > 0)) return '–';
+  return Math.abs(max - min) / max < 0.005 ? fmtTime(max, 3) : `${fmtTime(min, 3)} – ${fmtTime(max, 3)}`;
+}
+
+function renderMeasure() {
+  const table = $('#measure');
+  const note = $('#measure-note');
+  table.replaceChildren();
+  if (!state.capture) {
+    note.textContent = '';
+    return;
+  }
+  const cap = state.capture;
+  const { start, end, cursors } = scope.range;
+  note.textContent = `${cursors ? 'between cursors A and B' : 'visible range'} · ${fmtTime((end - start) / cap.samplerate, 3)}`;
+  const head = document.createElement('tr');
+  head.innerHTML = '<th>Ch</th><th>Frequency</th><th>Duty</th><th>Edges</th>';
+  table.append(head);
+  for (const ch of state.channels) {
+    const m = cap.measure(ch.index, start, end);
+    const tr = document.createElement('tr');
+    tr.className = 'measure__main';
+    const name = document.createElement('td');
+    name.innerHTML = `<i class="dot" style="background:${WIRES[ch.index]}"></i>D${ch.index}`;
+    name.title = ch.name || `CH${ch.index + 1}`;
+    const cells = [
+      m.freq > 0 ? fmtRate(m.freq) : '–',
+      Number.isNaN(m.duty) ? '–' : `${(m.duty * 100).toFixed(1)} %`,
+      m.edges === 0 ? `steady ${m.startLevel ? 'high' : 'low'}` : m.edges.toLocaleString(),
+    ].map((t) => {
+      const td = document.createElement('td');
+      td.textContent = t;
+      return td;
+    });
+    tr.append(name, ...cells);
+    table.append(tr);
+    if (m.edges > 1) {
+      const d = document.createElement('tr');
+      d.className = 'measure__detail';
+      const td = document.createElement('td');
+      td.colSpan = 4;
+      const parts = [];
+      if (m.freq > 0) parts.push(`period ${span(m.periodMin, m.periodMax)}`);
+      if (m.highMax > 0) parts.push(`high ${span(m.highMin, m.highMax)}`);
+      if (m.lowMax > 0) parts.push(`low ${span(m.lowMin, m.lowMax)}`);
+      td.textContent = parts.join(' · ');
+      d.append(td);
+      table.append(d);
+    }
+  }
+}
+
+scope.onChange = () => {
+  clearTimeout(measureTimer);
+  measureTimer = setTimeout(renderMeasure, 120);
+};
+
+// ---- share links --------------------------------------------------------
+// The capture travels in the URL fragment (after #), which browsers never
+// send to a server: change list -> deflate -> base64url.
+
+const MAX_LINK = 1_500_000;
+
+async function pipe(bytes, stream) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+}
+
+function b64url(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function unb64url(str) {
+  const b = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+}
+
+async function copyLink() {
+  if (!state.capture) return;
+  const raw = state.capture.shareBytes(Math.max(1, state.channels.length));
+  const packed = await pipe(raw, new CompressionStream('deflate-raw'));
+  const meta = {
+    n: state.channels.map((c) => c.name),
+    s: state.source,
+    d: state.decoders.map((d) => [d.type, d.cfg]),
+    v: [Math.round(scope.start), scope.spp],
+  };
+  const c = b64url(packed);
+  const m = b64url(new TextEncoder().encode(JSON.stringify(meta)));
+  const url = `${location.origin}${location.pathname}#c=${c}&m=${m}`;
+  if (url.length > MAX_LINK) {
+    status(`This capture needs a ${Math.round(url.length / 1024)} KB link, too long to share. Use Save VCD instead, or share a shorter capture.`, { error: true });
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    status(`Link copied (${(url.length / 1024).toFixed(1)} KB). It holds the whole capture, the decoders and the view; nothing is uploaded.`);
+  } catch {
+    history.replaceState(null, '', url);
+    status('The link is now in the address bar; copy it from there.');
+  }
+}
+
+async function openLink() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const c = p.get('c');
+  if (!c) return false;
+  try {
+    const raw = await pipe(unb64url(c), new DecompressionStream('deflate-raw'));
+    const cap = state.core.shareDecode(raw);
+    const meta = p.get('m') ? JSON.parse(new TextDecoder().decode(unb64url(p.get('m')))) : {};
+    const names = Array.isArray(meta.n) ? meta.n.slice(0, 8).map(String) : Array(8).fill('');
+    state.decoders = [];
+    for (const [type, cfg] of Array.isArray(meta.d) ? meta.d : []) {
+      if (DEFAULTS[type] && cfg && typeof cfg === 'object') addDecoder(type, cfg, false);
+    }
+    state.selected = state.decoders[0]?.id ?? null;
+    showCapture(cap, names, `Shared: ${String(meta.s ?? 'capture').slice(0, 60)}`);
+    if (Array.isArray(meta.v) && meta.v.length === 2 && meta.v.every(Number.isFinite)) {
+      scope.spp = Math.max(1 / 80, meta.v[1]);
+      scope.start = meta.v[0];
+      scope.draw();
+    }
+    return true;
+  } catch (e) {
+    status(`Could not open the shared capture: ${e.message ?? e}`, { error: true });
+    return false;
+  }
 }
 
 // ---- hardware -----------------------------------------------------------
@@ -527,17 +710,25 @@ async function captureNow() {
 // ---- wiring -------------------------------------------------------------
 
 function wire() {
-  $('#demo').addEventListener('click', loadDemo);
-  $('#demo2').addEventListener('click', loadDemo);
+  const demo = $('#demo');
+  demo.addEventListener('change', () => {
+    if (demo.value) loadDemo(demo.value);
+    demo.value = '';
+  });
+  for (const b of document.querySelectorAll('[data-demo]')) b.addEventListener('click', () => loadDemo(b.dataset.demo));
+  $('#share').addEventListener('click', copyLink);
+  window.addEventListener('hashchange', openLink);
   $('#open').addEventListener('change', (e) => {
     const f = e.target.files?.[0];
     if (f) openFile(f);
     e.target.value = '';
   });
   $('#export').addEventListener('click', saveVcd);
-  for (const b of document.querySelectorAll('[data-add]')) {
-    b.addEventListener('click', () => addDecoder(b.dataset.add));
-  }
+  const add = $('#add');
+  add.addEventListener('change', () => {
+    if (add.value) addDecoder(add.value);
+    add.value = '';
+  });
 
   const rate = $('#rate');
   for (const r of RATES) {
@@ -613,7 +804,9 @@ async function main() {
     return;
   }
   status('No capture yet.');
-  if (new URLSearchParams(location.search).has('demo')) loadDemo();
+  if (await openLink()) return;
+  const q = new URLSearchParams(location.search);
+  if (q.has('demo')) loadDemo(q.get('demo') || 'buses');
 }
 
 main();

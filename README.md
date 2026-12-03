@@ -2,8 +2,29 @@
 
 A logic analyser that runs in the browser. Plug a cheap FX2-based analyser
 (the 8-channel "24 MHz" Saleae Logic clones) into a computer or Android
-phone, open the page in Chrome or Edge, capture, and decode UART, I²C and
-SPI. There is nothing to install and nothing leaves the tab.
+phone, open the page in Chrome or Edge, capture, and decode UART, I²C, SPI,
+1-Wire, WS2812 and CAN. There is nothing to install and nothing leaves the
+tab.
+
+**Decoders** (all in Rust, each tested against signals generated in `core/src/demo.rs`):
+
+| Protocol | What it shows |
+|---|---|
+| UART | bytes and text, parity and framing errors, baud-rate guess from the shortest pulses |
+| I²C | start/stop/repeated start, 7-bit address with R/W, data, ACK/NAK |
+| SPI | MOSI/MISO words for all four modes, LSB/MSB first, 8-32 bit words, CS framing |
+| 1-Wire | reset, presence (or its absence), ROM and DS18B20 function commands by name, the scratchpad temperature in °C, CRC-8 check |
+| WS2812 | every LED's colour, drawn in that colour, per latched frame, stray bits flagged |
+| CAN 2.0A/B | standard and 29-bit IDs, RTR, DLC, data, CRC-15 check, ACK; bit de-stuffing with stuff-error detection; the bit clock re-synchronises on edges like a real controller (tested with a 1 % fast sender) |
+
+**Measure**: frequency, duty cycle, period and pulse-width ranges and edge
+counts for every channel, over the visible range or between cursors A and B.
+Clicking a channel snaps the cursor to the nearest edge.
+
+**Share a capture as a link**: the whole capture (as a change list,
+deflated), its decoders and the view travel in the URL fragment, which
+browsers never send to a server. The 320,000-sample sensors demo is a
+1.4 KB link.
 
 - **Rust core compiled to WebAssembly** (`core/`), with no wasm-bindgen
   and no dependencies. It holds the samples, keeps a summary pyramid
@@ -19,16 +40,17 @@ SPI. There is nothing to install and nothing leaves the tab.
   the capture keeps 10 % from before the edge and marks it with cursor A.
 - **Works offline** once loaded (service worker), and installs as an app.
 
-**Try it:** https://akkshar.github.io/webla/ (add `?demo` to open the demo
-capture). Write-up: [Why a browser can't stream a ₹500 logic analyser above
+**Try it:** https://akkshar.github.io/webla/ ·
+[serial-bus demo](https://akkshar.github.io/webla/?demo) ·
+[sensors and LEDs demo](https://akkshar.github.io/webla/?demo=sensors). Write-up: [Why a browser can't stream a ₹500 logic analyser above
 6 MHz on Windows](docs/windows-6mhz-ceiling.md).
 
 ## Status
 
 | Part | State |
 |---|---|
-| Core: storage, summary, UART/I²C/SPI decoders, VCD | done, 19 unit tests |
-| UI: waveform view, zoom/pan, cursors, decoder panels, results list, demo capture | done, checked in Chromium |
+| Core: storage, summary, six decoders, measurements, VCD, share encoding | done, 37 unit tests |
+| UI: waveform view, zoom/pan, edge-snapping cursors, decoder panels, measure panel, results list, two demo captures, share links | done, checked in Chromium (including a share-link round trip) |
 | WebUSB driver | 6 tests against a fake device (`node --test tools/driver.test.mjs`) |
 | Edge trigger | 4 unit tests (`tools/trigger.test.mjs`); checked in the page with a simulated analyser (trigger point at cursor A, stop while waiting) |
 | Offline | checked: page and demo load with the server stopped |

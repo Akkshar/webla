@@ -45,6 +45,27 @@ export class Core {
     return new Capture(this, this.x.wl_demo() >>> 0);
   }
 
+  demoSensors() {
+    return new Capture(this, this.x.wl_demo_sensors() >>> 0);
+  }
+
+  /** Raw bytes of the text buffer (used for binary payloads). */
+  bytes() {
+    const p = this.x.wl_text_ptr() >>> 0;
+    const n = this.x.wl_text_len() >>> 0;
+    return this.mem.slice(p, p + n);
+  }
+
+  /** @param {Uint8Array} bytes payload from Capture.shareBytes() */
+  shareDecode(bytes) {
+    const p = this.x.wl_alloc(bytes.length) >>> 0;
+    this.mem.set(bytes, p);
+    const c = this.x.wl_share_decode(p, bytes.length) >>> 0;
+    this.x.wl_free(p, bytes.length);
+    if (!c) throw new Error(this.text());
+    return new Capture(this, c);
+  }
+
   /** @param {Uint8Array} bytes */
   importVcd(bytes) {
     const p = this.x.wl_alloc(bytes.length) >>> 0;
@@ -145,6 +166,51 @@ export class Capture {
   decodeSpi({ clk, mosi = 255, miso = 255, cs = 255, mode = 0, msbFirst = true, bits = 8, csActiveHigh = false }) {
     const v = this.core.x.wl_decode_spi(this.ptr, clk, mosi, miso, cs, mode, msbFirst ? 1 : 0, bits, csActiveHigh ? 1 : 0) >>> 0;
     return new Anns(this.core, v);
+  }
+
+  decodeOnewire({ ch }) {
+    return new Anns(this.core, this.core.x.wl_decode_onewire(this.ptr, ch) >>> 0);
+  }
+
+  decodeWs2812({ ch }) {
+    return new Anns(this.core, this.core.x.wl_decode_ws2812(this.ptr, ch) >>> 0);
+  }
+
+  decodeCan({ ch, bitrate = 500e3, samplePoint = 0.75, invert = false }) {
+    return new Anns(this.core, this.core.x.wl_decode_can(this.ptr, ch, bitrate, samplePoint, invert ? 1 : 0) >>> 0);
+  }
+
+  /** Timing of one channel over [start, end) samples. */
+  measure(ch, start, end) {
+    const p = this.core.buffer(11 * 8);
+    this.core.x.wl_measure(this.ptr, ch, start, end, p);
+    // DataView: the scratch buffer is a byte allocation, not 8-aligned.
+    const dv = new DataView(this.core.x.memory.buffer, p, 88);
+    const f = (i) => dv.getFloat64(i * 8, true);
+    return {
+      edges: f(0),
+      rising: f(1),
+      freq: f(2),
+      periodMin: f(3),
+      periodMax: f(4),
+      duty: f(5),
+      highMin: f(6),
+      highMax: f(7),
+      lowMin: f(8),
+      lowMax: f(9),
+      startLevel: f(10),
+    };
+  }
+
+  /** Nearest edge on `ch` within `radius` samples of `at`, or -1. */
+  nearestEdge(ch, at, radius) {
+    return this.core.x.wl_nearest_edge(this.ptr, ch, at, radius);
+  }
+
+  /** Compact change-list encoding used by share links (not compressed). */
+  shareBytes(nch = 8) {
+    this.core.x.wl_share_encode(this.ptr, nch);
+    return this.core.bytes();
   }
 
   exportVcd(nch = 8) {
