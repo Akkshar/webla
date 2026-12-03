@@ -59,6 +59,7 @@ browsers never send to a server. The 320,000-sample sensors demo is a
 | Edge trigger | 4 unit tests (`tools/trigger.test.mjs`); checked in the page with a simulated analyser (trigger point at cursor A, stop while waiting) |
 | Offline | checked: page and demo load with the server stopped |
 | Real analyser (Windows 11, node-usb) | firmware upload + re-enumeration work (fx2lafw 1.4); **6 MHz streams cleanly** (30 M samples in 5.004 s); 8 MHz stopped after 2.2 s, 12-24 MHz within the first transfers |
+| Timing against a known signal | an Arduino Mega 2560's Timer1 toggling D22 every 1 ms (500 Hz from a 16 MHz ceramic resonator): 1,984 edges in 2 s at 4 MHz, mean period 2,016.22 µs (495.98 Hz). The resonator runs 0.81 % slow, in line with the 0.8 % measured for this board earlier |
 | Real analyser in Chrome (Windows 11) | connect + firmware upload + capture work; same ceiling as node-usb: 12 MHz stopped after 2 reads, 24 MHz after 1 |
 
 ### Sample-rate ceiling on Windows
