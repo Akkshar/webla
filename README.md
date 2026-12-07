@@ -61,6 +61,7 @@ browsers never send to a server. The 320,000-sample sensors demo is a
 | Real analyser (Windows 11, node-usb) | firmware upload + re-enumeration work (fx2lafw 1.4); **6 MHz streams cleanly** (30 M samples in 5.004 s); 8 MHz stopped after 2.2 s, 12-24 MHz within the first transfers |
 | Timing against a known signal | an Arduino Mega 2560's Timer1 toggling D22 every 1 ms (500 Hz from a 16 MHz ceramic resonator): 1,984 edges in 2 s at 4 MHz, mean period 2,016.22 µs (495.98 Hz). The resonator runs 0.81 % slow, in line with the 0.8 % measured for this board earlier |
 | Real analyser in Chrome (Windows 11) | connect + firmware upload + capture work; same ceiling as node-usb: 12 MHz stopped after 2 reads, 24 MHz after 1 |
+| Real analyser (Ubuntu 24.04, Linux 6.8, node-usb) | same laptop, USB port, analyser and driver code as the Windows rows: firmware upload + re-enumeration work; 4, 8 and 12 MHz complete (5 s each); **24 MHz streams cleanly**: 100 M samples (4.167 s) in 4.176 s, three runs out of three. Chrome on Linux not tested yet |
 
 ### Sample-rate ceiling on Windows
 
@@ -73,8 +74,10 @@ read is worse: the overflow happens inside it and nothing comes back, so
 the gaps are inside WinUSB, not between JavaScript calls. WinUSB's RAW_IO
 mode removes them, but neither Chrome nor node-usb turns it on. On Windows
 the page therefore marks rates above 6 MHz and says so when a capture
-stops early. Linux, macOS and Android queue reads without gaps (not yet
-measured here).
+stops early. On Linux the same driver code (through node-usb), on the same
+laptop, USB port and analyser, streams 24 MHz cleanly, so the ceiling is
+in WinUSB, not in the analyser, the laptop or the JavaScript. Chrome on
+Linux, macOS and Android are not measured yet.
 
 ## Run it
 

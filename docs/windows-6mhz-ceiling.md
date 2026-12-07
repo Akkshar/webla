@@ -71,9 +71,28 @@ page defaults to 4 MHz, and when a capture stops early the message says to use
 6 MHz or lower instead of blaming the cable. The partial capture is kept and
 shown.
 
+## Linux: 24 MHz streams
+
+*Added 2026-12-07.* I booted the same laptop into Ubuntu 24.04 (Linux 6.8)
+and ran the same driver code through node-usb, with the analyser in the same
+USB port. Every capture completed:
+
+| Rate | Samples | Signal | Took |
+|---|---|---|---|
+| 4 MHz | 20 M | 5.000 s | 5.008 s |
+| 8 MHz | 40 M | 5.000 s | 5.006 s |
+| 12 MHz | 60 M | 5.000 s | 5.006 s |
+| 24 MHz | 24 M | 1.000 s | 1.003 s |
+| 24 MHz | 100 M, three runs | 4.167 s | 4.175 to 4.176 s |
+
+The analyser, the laptop, the USB port, the driver code and node-usb were the
+same as on Windows; only the operating system's USB stack changed. So the
+6 MHz ceiling is in WinUSB, as the single-read test suggested, and not in the
+analyser, the laptop's USB controller or the JavaScript.
+
 ## What I haven't measured yet
 
-Linux, macOS and Android queue bulk reads to the controller without these
-pauses, so 24 MHz should work there. I haven't tested that yet. Chrome on
-Android with a USB-OTG cable is the interesting case: a phone becomes a logic
-analyser.
+Chrome on Linux: it talks to the kernel's USB interface directly rather than
+through libusb, so I expect the same result, but I haven't run it. macOS, and
+Chrome on Android with a USB-OTG cable, which is the interesting case: a phone
+becomes a logic analyser.
