@@ -139,7 +139,11 @@ fn check_rate(sr: f64, line: Option<usize>) -> Result<(), String> {
         return Ok(());
     }
     let place = line.map_or(String::new(), |l| format!("line {l}: "));
-    Err(format!("{place}sample rate {sr} Hz is above the 1 GHz limit"))
+    if sr.is_finite() && sr > 0.0 {
+        Err(format!("{place}sample rate {sr} Hz is above the 1 GHz limit"))
+    } else {
+        Err(format!("{place}bad sample rate {sr} Hz"))
+    }
 }
 
 fn too_many_changes(line: usize) -> String {
@@ -231,7 +235,7 @@ pub fn import(text: &str) -> Result<Imported, String> {
                 time = tok[1..].parse().map_err(|_| format!("line {}: bad timestamp '{}'", tokens.line, clip(tok)))?;
                 max_time = max_time.max(time);
                 if times.len() >= VCD_MAX_CHANGES {
-                    return Err(too_many_changes(tokens.line));
+                    return Err(format!("line {}: more than {} timestamps", tokens.line, commas(VCD_MAX_CHANGES as u64)));
                 }
                 times.push(time);
             }
@@ -309,12 +313,13 @@ mod tests {
 
     #[test]
     fn roundtrip_demo() {
-        let cap = crate::demo::demo_capture();
-        let text = export(&cap, 8);
-        let back = import(&text).unwrap();
-        assert_eq!(back.capture.samplerate, cap.samplerate);
-        assert_eq!(back.capture.samples, cap.samples);
-        assert_eq!(back.names[0], "D0");
+        for cap in [crate::demo::demo_capture(), crate::demo::demo_sensors()] {
+            let text = export(&cap, 8);
+            let back = import(&text).unwrap();
+            assert_eq!(back.capture.samplerate, cap.samplerate);
+            assert_eq!(back.capture.samples, cap.samples);
+            assert_eq!(back.names[0], "D0");
+        }
     }
 
     #[test]
@@ -430,7 +435,8 @@ $enddefinitions $end
             s
         };
         assert!(import(&build(VCD_MAX_CHANGES)).is_ok());
-        assert!(err(&build(VCD_MAX_CHANGES + 1)).contains("value changes"));
+        let e = err(&build(VCD_MAX_CHANGES + 1));
+        assert!(e.starts_with("line ") && e.contains("16,777,216 timestamps"), "{e}");
     }
 
     #[test]
@@ -445,6 +451,11 @@ $enddefinitions $end
         let e = err("$comment at 2 GHz $end\n$timescale 1 ns $end\n$var wire 1 ! D0 $end\n$enddefinitions $end\n#0 1!\n");
         assert!(e.starts_with("line 1:") && e.contains("1 GHz"), "{e}");
         assert!(err("$timescale 0 ns $end\n").starts_with("line 1: bad $timescale"));
+        // Zero, negative and non-finite rates are "bad", not "too fast".
+        for r in ["0 Hz", "-5 MHz", "inf Hz", "NaN Hz"] {
+            let e = err(&format!("$comment at {r} $end\n{HEAD}#0 1!\n"));
+            assert!(e.starts_with("line 1: bad sample rate") && !e.contains("1 GHz"), "{r}: {e}");
+        }
     }
 
     #[test]

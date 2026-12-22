@@ -183,7 +183,7 @@ mod tests {
         // Just over: refused before anything is allocated.
         let err = decode(&header(MAX_SAMPLES + 1)).unwrap_err();
         assert!(err.contains("134,217,729 samples") && err.contains("134,217,728 allowed"), "{err}");
-        // Just under: accepted (an empty capture of the maximum size).
+        // At the cap: accepted (an empty capture of the maximum size).
         let mut ok = header(MAX_SAMPLES);
         ok.push(0);
         assert_eq!(decode(&ok).unwrap().len() as u64, MAX_SAMPLES);

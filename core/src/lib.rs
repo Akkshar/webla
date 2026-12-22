@@ -401,3 +401,53 @@ pub unsafe extern "C" fn wl_vcd_export(c: *const Capture, nch: u8) -> usize {
     set_text(&s);
     s.len()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text() -> String {
+        TEXT.with(|t| String::from_utf8(t.borrow().clone()).unwrap())
+    }
+
+    #[test]
+    fn capture_new_checks_the_rate() {
+        for ok in [1.0, 24e6, 1e9] {
+            set_text("");
+            let c = wl_capture_new(ok, 16);
+            assert!(!c.is_null(), "{ok}");
+            assert_eq!(text(), "");
+            unsafe { wl_capture_free(c) };
+        }
+        for bad in [0.5, 0.0, -1.0, 1e9 + 1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            set_text("");
+            assert!(wl_capture_new(bad, 16).is_null(), "{bad}");
+            assert!(text().contains("1 Hz and 1 GHz"), "{bad}");
+        }
+    }
+
+    #[test]
+    fn capture_commit_is_checked() {
+        let c = wl_capture_new(1e6, 0);
+        unsafe {
+            let p = wl_capture_reserve(c, 8);
+            std::ptr::write_bytes(p, 5, 4);
+            assert_eq!(wl_capture_commit(c, 4), 1);
+            assert_eq!(wl_capture_len(c), 4.0);
+
+            // More than the reserved room: refused, length unchanged.
+            set_text("");
+            let room = (*c).samples.capacity() - 4;
+            assert_eq!(wl_capture_commit(c, room + 1), 0);
+            assert_eq!(wl_capture_len(c), 4.0);
+            assert!(text().contains("more samples committed"));
+
+            // Overflow of len + n.
+            set_text("");
+            assert_eq!(wl_capture_commit(c, usize::MAX), 0);
+            assert_eq!(wl_capture_len(c), 4.0);
+            assert!(!text().is_empty());
+            wl_capture_free(c);
+        }
+    }
+}
