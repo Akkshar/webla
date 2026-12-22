@@ -21,21 +21,28 @@ export const LIMITS = {
   samples: [1, 128 * 1024 * 1024],
 };
 
+const CH = [0, LIMITS.channels - 1];
+
+// `ranges` maps each numeric setting to [min, max], inclusive. Optional
+// channels (SPI MOSI, MISO, CS) also accept LIMITS.notConnected.
 export const DECODERS = {
   uart: {
     name: 'UART',
     defaults: { ch: 0, baud: 115200, dataBits: 8, parity: 0, stopBits: 1, invert: false },
+    ranges: { ch: CH, baud: LIMITS.baud, dataBits: LIMITS.dataBits, parity: LIMITS.parity, stopBits: LIMITS.stopBits },
   },
-  i2c: { name: 'I²C', defaults: { scl: 0, sda: 1 } },
+  i2c: { name: 'I²C', defaults: { scl: 0, sda: 1 }, ranges: { scl: CH, sda: CH } },
   spi: {
     name: 'SPI',
     defaults: { clk: 0, mosi: 1, miso: 2, cs: 3, mode: 0, msbFirst: true, bits: 8 },
+    ranges: { clk: CH, mosi: CH, miso: CH, cs: CH, mode: LIMITS.spiMode, bits: LIMITS.spiBits },
   },
-  onewire: { name: '1-Wire', defaults: { ch: 0 } },
-  ws2812: { name: 'WS2812', defaults: { ch: 0 } },
+  onewire: { name: '1-Wire', defaults: { ch: 0 }, ranges: { ch: CH } },
+  ws2812: { name: 'WS2812', defaults: { ch: 0 }, ranges: { ch: CH } },
   can: {
     name: 'CAN',
     defaults: { ch: 0, bitrate: 500e3, samplePoint: 0.75, invert: false },
+    ranges: { ch: CH, bitrate: LIMITS.canBitrate, samplePoint: LIMITS.samplePoint },
   },
 };
 

@@ -195,7 +195,7 @@ fn in_range(v: f64, lo: f64, hi: f64, what: &str) -> Result<f64, String> {
     if v.is_finite() && v.fract() == 0.0 && (lo..=hi).contains(&v) {
         Ok(v)
     } else {
-        Err(format!("{what} must be a whole number from {lo} to {hi}"))
+        Err(format!("{what} must be a whole number from {} to {}", limits::commas(lo as u64), limits::commas(hi as u64)))
     }
 }
 

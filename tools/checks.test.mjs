@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RATES } from '../web/src/fx2lafw.js';
-import { Capture, LIMITS, DECODERS, checkDecoder, checkCaptureSettings } from '../web/src/core.js';
+import { Core, Capture, LIMITS, DECODERS, checkDecoder, checkCaptureSettings } from '../web/src/core.js';
 
 const ok = (type, cfg) => assert.doesNotThrow(() => checkDecoder(type, cfg), JSON.stringify(cfg));
 const bad = (type, cfg) => assert.throws(() => checkDecoder(type, cfg), RangeError, JSON.stringify(cfg));
@@ -10,6 +10,21 @@ test('every decoder accepts its own defaults', () => {
   for (const [type, d] of Object.entries(DECODERS)) {
     assert.ok(d.name);
     assert.deepEqual(checkDecoder(type, {}), checkDecoder(type, d.defaults));
+  }
+});
+
+test('DECODERS.ranges match what checkDecoder enforces', () => {
+  for (const [type, d] of Object.entries(DECODERS)) {
+    assert.ok(Object.keys(d.ranges).length > 0, type);
+    for (const [key, [lo, hi]] of Object.entries(d.ranges)) {
+      assert.ok(key in d.defaults, `${type}.${key} has a default`);
+      const base = type === 'i2c' ? { scl: 3, sda: 4 } : {}; // SCL and SDA must differ
+      const step = key === 'samplePoint' ? 0.01 : 1;
+      ok(type, { ...base, [key]: lo });
+      ok(type, { ...base, [key]: hi });
+      bad(type, { ...base, [key]: lo - step });
+      bad(type, { ...base, [key]: hi + step });
+    }
   }
 });
 
@@ -146,6 +161,17 @@ test('decode throws the core message when the core refuses', () => {
   const { core } = stubCore();
   const cap = new Capture(core, 1234);
   assert.throws(() => cap.decodeUart({ ch: 0, baud: 9600 }), { name: 'RangeError', message: 'refused' });
+});
+
+test('append throws when the core refuses the commit', () => {
+  const { core } = stubCore();
+  const cap = new Capture(core, 1234);
+  assert.throws(() => cap.append(new Uint8Array(4)), { message: 'refused' });
+});
+
+test('newCapture throws the core message when the rate is refused', () => {
+  const { core } = stubCore();
+  assert.throws(() => Core.prototype.newCapture.call(core, 0, 16), { name: 'RangeError', message: 'refused' });
 });
 
 test('decode checks settings before calling the core', () => {

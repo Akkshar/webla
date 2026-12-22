@@ -42,7 +42,9 @@ export class Core {
   }
 
   newCapture(samplerate, capacity = 0) {
-    return new Capture(this, this.x.wl_capture_new(samplerate, capacity) >>> 0);
+    const ptr = this.x.wl_capture_new(samplerate, capacity) >>> 0;
+    if (!ptr) throw new RangeError(this.text());
+    return new Capture(this, ptr);
   }
 
   demo() {
