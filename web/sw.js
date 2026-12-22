@@ -11,6 +11,7 @@ const SHELL = [
   'index.html',
   'style.css',
   'src/app.js',
+  'src/checks.js',
   'src/core.js',
   'src/fx2lafw.js',
   'src/kinds.js',
