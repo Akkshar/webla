@@ -1,7 +1,53 @@
 // node --test tools/   (no hardware needed)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { timing, RATES, Fx2Lafw } from '../web/src/fx2lafw.js';
+import { timing, RATES, Fx2Lafw, FILTERS, parseFirmware } from '../web/src/fx2lafw.js';
+
+/** Intel HEX record with a correct checksum. */
+function hex(addr, type, data = []) {
+  const body = [data.length, addr >> 8, addr & 0xff, type, ...data];
+  const sum = (256 - (body.reduce((a, b) => a + b, 0) & 0xff)) & 0xff;
+  return ':' + [...body, sum].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+const text = (s) => new TextEncoder().encode(s);
+const EOF = hex(0, 1);
+
+test('.ihx parses to the same bytes as the matching .fw', () => {
+  const fw = Uint8Array.from({ length: 300 }, (_, i) => (i * 7) & 0xff);
+  const lines = [];
+  for (let off = 0; off < fw.length; off += 16) lines.push(hex(off, 0, [...fw.subarray(off, off + 16)]));
+  const ihx = parseFirmware('x.ihx', text([...lines, EOF, ''].join('\r\n')));
+  assert.deepEqual(ihx, fw);
+  assert.deepEqual(parseFirmware('x.FW', fw), fw);
+});
+
+test('firmware files with a bad checksum, record type, address, size or extension are refused', () => {
+  const bad = hex(0, 0, [1, 2, 3]).slice(0, -2) + '00';
+  assert.throws(() => parseFirmware('x.ihx', text(`${bad}\n${EOF}`)), /checksum/);
+  assert.throws(() => parseFirmware('x.ihx', text(`${hex(0, 4, [0, 0])}\n${EOF}`)), /record type 4/);
+  assert.throws(() => parseFirmware('x.ihx', text(`${hex(0x3fff, 0, [1, 2])}\n${EOF}`)), /outside/);
+  assert.throws(() => parseFirmware('x.ihx', text(hex(0, 0, [1]))), /missing/);
+  assert.throws(() => parseFirmware('x.fw', new Uint8Array(16 * 1024 + 1)), /fx2lafw firmware/);
+  assert.throws(() => parseFirmware('x.fw', new Uint8Array(64 * 1024 + 1)), /fx2lafw firmware/);
+  assert.throws(() => parseFirmware('x.bin', new Uint8Array(100)), /\.fw or \.ihx/);
+});
+
+test('loadFirmware refuses an image over 16 KiB before touching the device', async () => {
+  const dev = fakeDevice({ firmware: false });
+  await assert.rejects(new Fx2Lafw(dev, {}).loadFirmware(new Uint8Array(16 * 1024 + 1)), /fx2lafw firmware/);
+  assert.equal(dev.log.length, 0);
+});
+
+test('USB filters are exactly the two known analysers, and request() passes them unchanged', async () => {
+  assert.deepEqual(FILTERS, [
+    { vendorId: 0x0925, productId: 0x3881 },
+    { vendorId: 0x1d50, productId: 0x608c },
+  ]);
+  let asked;
+  const usb = { requestDevice: async (o) => ((asked = o), fakeDevice()) };
+  await Fx2Lafw.request(usb);
+  assert.deepEqual(asked, { filters: FILTERS });
+});
 
 test('every advertised rate maps to a valid clock and divider', () => {
   for (const r of RATES) {
