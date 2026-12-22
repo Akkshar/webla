@@ -190,40 +190,40 @@ Every ticket below is blocked by this plan's ticket (#3), so nothing starts unti
 
 | Key | Issue | Owner | Title | Blocked by | Labels |
 |---|---|---|---|---|---|
-| U1 | #U1 | Antigravity | Static mockup of the direction | #3 | review:owner |
-| C1 | #C1 | Claude | Core: hard limits for VCD import and share links | #3 | |
-| C2 | #C2 | Claude | Core and bridge: settings ranges, freed-capture guard | C1 | |
-| C3 | #C3 | Claude | Bridge: checked entry points for VCD files and share links | C2 | |
-| C4 | #C4 | Claude | Driver: firmware file checks (.fw/.ihx, size caps), pinned USB filters | #3 | review:owner |
-| C5 | #C5 | Claude | Service worker: cache only the app shell | #3 | |
-| C6 | #C6 | Claude | CI: pin actions to SHAs, run every `tools/*.test.mjs` | #3 | (protected) |
-| C7 | #C7 | Claude | Owner previews: PR artifact and `tools/preview.mjs` | C6 | (protected) |
+| U1 | #4 | Antigravity | Static mockup of the direction | #3 | review:owner |
+| C1 | #5 | Claude | Core: hard limits for VCD import and share links | #3 | |
+| C2 | #6 | Claude | Core and bridge: settings ranges, freed-capture guard | C1 (#5) | |
+| C3 | #7 | Claude | Bridge: checked entry points for VCD files and share links | C2 (#6) | |
+| C4 | #8 | Claude | Driver: firmware file checks (.fw/.ihx, size caps), pinned USB filters | #3 | review:owner |
+| C5 | #9 | Claude | Service worker: cache only the app shell | #3 | |
+| C6 | #10 | Claude | CI: pin actions to SHAs, run every `tools/*.test.mjs` | #3 | (protected) |
+| C7 | #11 | Claude | Owner previews: PR artifact and `tools/preview.mjs` | C6 (#10) | (protected) |
 
 **Phase 1: security in the UI**, after U1 merges.
 
 | Key | Issue | Owner | Title | Blocked by | Labels |
 |---|---|---|---|---|---|
-| U2 | #U2 | Antigravity | CSP meta tag, Trusted Types, self-hosted fonts, no HTML templates | U1, C5 | |
-| C8 | #C8 | Claude | Test: CSP and no-HTML-sink guard | U2, C6 | |
-| U3 | #U3 | Antigravity | One capture at a time: Stop button, locked controls, "from a link" | U2, C2, C4 | review:owner |
-| U4 | #U4 | Antigravity | Open VCD files and share links through the checked bridge | U3, C3 | |
+| U2 | #12 | Antigravity | CSP meta tag, Trusted Types, self-hosted fonts, no HTML templates | U1 (#4), C5 (#9) | |
+| C8 | #13 | Claude | Test: CSP and no-HTML-sink guard | U2 (#12), C6 (#10) | |
+| U3 | #14 | Antigravity | One capture at a time: Stop button, locked controls, "from a link" | U2 (#12), C2 (#6), C4 (#8) | review:owner |
+| U4 | #15 | Antigravity | Open VCD files and share links through the checked bridge | U3 (#14), C3 (#7) | |
 
 **Phase 2: the new layout and the main features.**
 
 | Key | Issue | Owner | Title | Blocked by | Labels |
 |---|---|---|---|---|---|
-| U5 | #U5 | Antigravity | Layout to the mockup, first run, every state | U4, C7 | review:owner |
-| U7 | #U7 | Antigravity | Decoded data table: all decoders, filter, search, jump, CSV | U5 | review:owner |
-| U6 | #U6 | Antigravity | Overview strip and cursor bar | U7 | review:owner |
-| U10 | #U10 | Antigravity | Decoder setup: mapping, parameters, inline validation | U6 | review:owner |
+| U5 | #16 | Antigravity | Layout to the mockup, first run, every state | U4 (#15), C7 (#11) | review:owner |
+| U7 | #17 | Antigravity | Decoded data table: all decoders, filter, search, jump, CSV | U5 (#16) | review:owner |
+| U6 | #18 | Antigravity | Overview strip and cursor bar | U7 (#17) | review:owner |
+| U10 | #19 | Antigravity | Decoder setup: mapping, parameters, inline validation | U6 (#18) | review:owner |
 
 **Phase 3: input and accessibility.**
 
 | Key | Issue | Owner | Title | Blocked by | Labels |
 |---|---|---|---|---|---|
-| U8 | #U8 | Antigravity | Keyboard navigation and shortcuts sheet | U10 | review:owner |
-| U9 | #U9 | Antigravity | Touch: pinch zoom, pan, tap cursors | U8 | review:owner |
-| U11 | #U11 | Antigravity | Accessibility pass: contrast, focus order, text alternatives | U9 | review:owner |
+| U8 | #20 | Antigravity | Keyboard navigation and shortcuts sheet | U10 (#19) | review:owner |
+| U9 | #21 | Antigravity | Touch: pinch zoom, pan, tap cursors | U8 (#20) | review:owner |
+| U11 | #22 | Antigravity | Accessibility pass: contrast, focus order, text alternatives | U9 (#21) | review:owner |
 
 The order inside phase 2 puts the decoded table first because it is the largest gain for people with real captures. The overview strip and cursor bar come next because they change the waveform header, which the table doesn't touch.
 
