@@ -10,6 +10,7 @@ pub mod can;
 pub mod capture;
 pub mod demo;
 pub mod i2c;
+pub mod limits;
 pub mod measure;
 pub mod onewire;
 pub mod share;
@@ -74,6 +75,10 @@ pub extern "C" fn wl_text_len() -> usize {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn wl_capture_new(samplerate: f64, capacity: usize) -> *mut Capture {
+    if !(samplerate.is_finite() && (limits::MIN_SAMPLERATE..=limits::MAX_SAMPLERATE).contains(&samplerate)) {
+        set_text("sample rate must be between 1 Hz and 1 GHz");
+        return std::ptr::null_mut();
+    }
     boxed(Capture::with_capacity(capacity, samplerate))
 }
 
@@ -121,18 +126,28 @@ pub unsafe extern "C" fn wl_capture_reserve(c: *mut Capture, n: usize) -> *mut u
     unsafe { cap.samples.as_mut_ptr().add(len) }
 }
 
-/// Mark `n` samples written after `wl_capture_reserve` as valid.
+/// Mark `n` samples written after `wl_capture_reserve` as valid. Returns 1
+/// on success; 0 (message in the text buffer, capture unchanged) when `n`
+/// is more than the reserved room.
 ///
 /// # Safety
-/// `c` must be a live capture pointer and `n` no more than was reserved
-/// and actually written.
+/// `c` must be a live capture pointer and the `n` samples must have been
+/// written.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn wl_capture_commit(c: *mut Capture, n: usize) {
+pub unsafe extern "C" fn wl_capture_commit(c: *mut Capture, n: usize) -> u32 {
     let cap = unsafe { &mut *c };
     let len = cap.samples.len();
-    assert!(len + n <= cap.samples.capacity());
-    unsafe { cap.samples.set_len(len + n) };
-    cap.update_summary();
+    match len.checked_add(n) {
+        Some(end) if end <= cap.samples.capacity() => {
+            unsafe { cap.samples.set_len(end) };
+            cap.update_summary();
+            1
+        }
+        _ => {
+            set_text("more samples committed than were reserved");
+            0
+        }
+    }
 }
 
 /// # Safety

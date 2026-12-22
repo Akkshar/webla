@@ -2,14 +2,12 @@
 //! PulseView write (`-O vcd`), so captures move between the tools.
 
 use crate::capture::Capture;
+use crate::limits::*;
 
 pub struct Imported {
     pub capture: Capture,
     pub names: Vec<String>,
 }
-
-/// Largest capture an import may create (1 Gi samples = 1 GiB).
-const MAX_SAMPLES: u64 = 1 << 30;
 
 pub fn export(cap: &Capture, nch: u8) -> String {
     let nch = nch.clamp(1, 8);
@@ -109,10 +107,65 @@ fn gcd(a: u64, b: u64) -> u64 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
+/// Whitespace-separated tokens, each with the 1-based line it sits on.
+struct Tokens<'a> {
+    lines: std::iter::Enumerate<std::str::Lines<'a>>,
+    cur: std::str::SplitAsciiWhitespace<'a>,
+    line: usize,
+}
+
+impl<'a> Tokens<'a> {
+    fn new(text: &'a str) -> Self {
+        Tokens { lines: text.lines().enumerate(), cur: "".split_ascii_whitespace(), line: 0 }
+    }
+}
+
+impl<'a> Iterator for Tokens<'a> {
+    type Item = &'a str;
+    fn next(&mut self) -> Option<&'a str> {
+        loop {
+            if let Some(t) = self.cur.next() {
+                return Some(t);
+            }
+            let (n, l) = self.lines.next()?;
+            self.line = n + 1;
+            self.cur = l.split_ascii_whitespace();
+        }
+    }
+}
+
+fn check_rate(sr: f64, line: Option<usize>) -> Result<(), String> {
+    if sr.is_finite() && sr > 0.0 && sr <= MAX_SAMPLERATE {
+        return Ok(());
+    }
+    let place = line.map_or(String::new(), |l| format!("line {l}: "));
+    Err(format!("{place}sample rate {sr} Hz is above the 1 GHz limit"))
+}
+
+fn too_many_changes(line: usize) -> String {
+    format!("line {line}: more than {} value changes", commas(VCD_MAX_CHANGES as u64))
+}
+
+/// Keep echoed file text short.
+fn clip(s: &str) -> String {
+    s.chars().take(NAME_MAX_CHARS).collect()
+}
+
 pub fn import(text: &str) -> Result<Imported, String> {
-    let mut tokens = text.split_ascii_whitespace();
+    if text.len() > VCD_MAX_BYTES {
+        return Err(format!(
+            "file is {} bytes, more than the {} allowed",
+            commas(text.len() as u64),
+            commas(VCD_MAX_BYTES as u64)
+        ));
+    }
+    if let Some(n) = text.lines().position(|l| l.len() > VCD_MAX_LINE) {
+        return Err(format!("line {}: longer than {} bytes", n + 1, commas(VCD_MAX_LINE as u64)));
+    }
+    let mut tokens = Tokens::new(text);
     let mut timescale = 1e-9;
     let mut rate: Option<f64> = None;
+    let mut vars = 0usize;
     let mut ids: Vec<String> = Vec::new();
     let mut names: Vec<String> = Vec::new();
 
@@ -121,26 +174,34 @@ pub fn import(text: &str) -> Result<Imported, String> {
         let Some(tok) = tokens.next() else {
             return Err("no $enddefinitions: not a VCD file".into());
         };
-        let section = |tokens: &mut std::str::SplitAsciiWhitespace| -> Vec<String> {
+        let at = tokens.line;
+        let section = |tokens: &mut Tokens| -> Vec<String> {
             tokens.by_ref().take_while(|t| *t != "$end").map(str::to_owned).collect()
         };
         match tok {
             "$timescale" => {
                 let body = section(&mut tokens).join("");
-                timescale = parse_timescale(&body).ok_or(format!("bad $timescale '{body}'"))?;
+                timescale = parse_timescale(&body)
+                    .filter(|t| t.is_finite() && *t > 0.0)
+                    .ok_or_else(|| format!("line {at}: bad $timescale '{}'", clip(&body)))?;
             }
             "$comment" => {
                 let body = section(&mut tokens);
                 let words: Vec<&str> = body.iter().map(String::as_str).collect();
                 if let Some(r) = rate_from_comment(&words) {
+                    check_rate(r, Some(at))?;
                     rate = Some(r);
                 }
             }
             "$var" => {
+                vars += 1;
+                if vars > VCD_MAX_VARS {
+                    return Err(format!("line {at}: more than {} $var declarations", commas(VCD_MAX_VARS as u64)));
+                }
                 let body = section(&mut tokens);
                 if body.len() >= 4 && body[1] == "1" && ids.len() < 8 {
                     ids.push(body[2].clone());
-                    names.push(body[3..].join(" "));
+                    names.push(body[3..].join(" ").chars().take(NAME_MAX_CHARS).collect());
                 }
             }
             "$enddefinitions" => {
@@ -162,20 +223,32 @@ pub fn import(text: &str) -> Result<Imported, String> {
     let mut time = 0u64;
     let mut max_time = 0u64;
     let mut times: Vec<u64> = Vec::new();
+    let mut changes = 0usize;
     while let Some(tok) = tokens.next() {
         let first = tok.as_bytes()[0];
         match first {
             b'#' => {
-                time = tok[1..].parse().map_err(|_| format!("bad timestamp '{tok}'"))?;
+                time = tok[1..].parse().map_err(|_| format!("line {}: bad timestamp '{}'", tokens.line, clip(tok)))?;
                 max_time = max_time.max(time);
+                if times.len() >= VCD_MAX_CHANGES {
+                    return Err(too_many_changes(tokens.line));
+                }
                 times.push(time);
             }
             b'0' | b'1' | b'x' | b'X' | b'z' | b'Z' => {
+                changes += 1;
+                if changes > VCD_MAX_CHANGES {
+                    return Err(too_many_changes(tokens.line));
+                }
                 if let Some(ch) = ids.iter().position(|id| id == &tok[1..]) {
                     events.push((time, ch as u8, first == b'1'));
                 }
             }
             b'b' | b'B' | b'r' | b'R' => {
+                changes += 1;
+                if changes > VCD_MAX_CHANGES {
+                    return Err(too_many_changes(tokens.line));
+                }
                 tokens.next(); // vector/real value: skip its identifier
             }
             _ => {} // $dumpvars, $end, …
@@ -191,11 +264,16 @@ pub fn import(text: &str) -> Result<Imported, String> {
             if step == 0 { 1.0 / timescale } else { 1.0 / (step as f64 * timescale) }
         }
     };
+    check_rate(sr, None)?;
     let to_idx = |t: u64| (t as f64 * timescale * sr).round() as u64;
-    let last_event = events.iter().map(|e| to_idx(e.0) + 1).max().unwrap_or(0);
+    let last_event = events.iter().map(|e| to_idx(e.0).saturating_add(1)).max().unwrap_or(0);
     let n = to_idx(max_time).max(last_event);
     if n > MAX_SAMPLES {
-        return Err(format!("capture too long ({n} samples, limit {MAX_SAMPLES})"));
+        return Err(format!(
+            "capture too long ({} samples, limit {})",
+            commas(n),
+            commas(MAX_SAMPLES)
+        ));
     }
     let n = n as usize;
 
@@ -269,5 +347,139 @@ $enddefinitions $end
     #[test]
     fn rejects_garbage() {
         assert!(import("hello world").is_err());
+    }
+
+    const HEAD: &str = "$timescale 1 ns $end\n$var wire 1 ! D0 $end\n$enddefinitions $end\n";
+
+    fn err(text: &str) -> String {
+        match import(text) {
+            Ok(_) => panic!("expected an error"),
+            Err(e) => e,
+        }
+    }
+
+    #[test]
+    fn file_size_limit() {
+        let mut text = String::from(HEAD);
+        text.extend(std::iter::repeat_n('\n', VCD_MAX_BYTES - HEAD.len()));
+        assert!(import(&text).is_ok());
+        text.push('\n');
+        let e = err(&text);
+        assert!(e.contains("67,108,865 bytes") && e.contains("67,108,864 allowed"), "{e}");
+    }
+
+    #[test]
+    fn line_length_limit() {
+        let ok = format!("{HEAD}{}\n#5\n", " ".repeat(VCD_MAX_LINE));
+        assert!(import(&ok).is_ok());
+        let bad = format!("{HEAD}{}\n#5\n", " ".repeat(VCD_MAX_LINE + 1));
+        let e = err(&bad);
+        assert!(e.starts_with("line 4:") && e.contains("65,536"), "{e}");
+    }
+
+    #[test]
+    fn endless_line() {
+        let e = err(&"a".repeat(1 << 20));
+        assert!(e.starts_with("line 1:"), "{e}");
+        let e = err(&format!("{HEAD}1!{}", "0".repeat(1 << 20)));
+        assert!(e.starts_with("line 4:"), "{e}");
+    }
+
+    #[test]
+    fn var_limit_and_flood() {
+        let build = |n: usize| {
+            let mut s = String::from("$timescale 1 ns $end\n");
+            for i in 0..n {
+                s.push_str(&format!("$var wire 1 id{i} n{i} $end\n"));
+            }
+            s.push_str("$enddefinitions $end\n#0 1id0\n#4\n");
+            s
+        };
+        let imp = import(&build(VCD_MAX_VARS)).unwrap();
+        assert_eq!(imp.names.len(), 8);
+        let e = err(&build(VCD_MAX_VARS + 1));
+        assert!(e.starts_with("line 1026:") && e.contains("1,024 $var"), "{e}");
+        // Every $var on one line.
+        let one_line = format!("$timescale 1 ns $end\n{}", "$var $end ".repeat(5000));
+        let e = err(&one_line);
+        assert!(e.starts_with("line 2:") && e.contains("$var declarations"), "{e}");
+    }
+
+    #[test]
+    fn change_limit() {
+        // Changes on an undeclared id are counted but build no events.
+        let build = |n: usize| {
+            let mut s = String::from(HEAD);
+            s.push_str("#0\n");
+            s.extend(std::iter::repeat_n("1?\n", n));
+            s
+        };
+        assert!(import(&build(VCD_MAX_CHANGES)).is_ok());
+        let e = err(&build(VCD_MAX_CHANGES + 1));
+        assert!(e.contains("16,777,216 value changes") && e.starts_with("line "), "{e}");
+    }
+
+    #[test]
+    fn timestamp_limit() {
+        let build = |n: usize| {
+            let mut s = String::from(HEAD);
+            s.extend(std::iter::repeat_n("#0\n", n));
+            s
+        };
+        assert!(import(&build(VCD_MAX_CHANGES)).is_ok());
+        assert!(err(&build(VCD_MAX_CHANGES + 1)).contains("value changes"));
+    }
+
+    #[test]
+    fn rate_limit() {
+        // 1 GHz is the fastest accepted.
+        let ok = import(&format!("{HEAD}#0 1!\n#1 0!\n")).unwrap();
+        assert_eq!(ok.capture.samplerate, 1e9);
+        // Derived from a picosecond timescale: 1 THz.
+        let e = err("$timescale 1 ps $end\n$var wire 1 ! D0 $end\n$enddefinitions $end\n#0 1!\n#1 0!\n");
+        assert!(e.contains("1 GHz"), "{e}");
+        // Stated in a comment.
+        let e = err("$comment at 2 GHz $end\n$timescale 1 ns $end\n$var wire 1 ! D0 $end\n$enddefinitions $end\n#0 1!\n");
+        assert!(e.starts_with("line 1:") && e.contains("1 GHz"), "{e}");
+        assert!(err("$timescale 0 ns $end\n").starts_with("line 1: bad $timescale"));
+    }
+
+    #[test]
+    fn sample_cap_is_exact() {
+        let build = |last: u64| {
+            format!("$comment at 1 GHz $end\n$timescale 1 ns $end\n$var wire 1 ! D0 $end\n$enddefinitions $end\n#0 0!\n#{last} 1!\n")
+        };
+        let imp = import(&build(MAX_SAMPLES - 1)).unwrap();
+        assert_eq!(imp.capture.len() as u64, MAX_SAMPLES);
+        drop(imp);
+        let e = err(&build(MAX_SAMPLES));
+        assert!(e.contains("134,217,729 samples") && e.contains("limit 134,217,728"), "{e}");
+        // A timestamp far beyond the cap must not overflow or allocate.
+        assert!(err(&build(u64::MAX)).contains("capture too long"));
+    }
+
+    #[test]
+    fn names_are_cut_and_errors_name_a_line() {
+        let long = "n".repeat(200);
+        let imp = import(&format!("$timescale 1 ns $end\n$var wire 1 ! {long} $end\n$enddefinitions $end\n#0 1!\n#2\n")).unwrap();
+        assert_eq!(imp.names[0].chars().count(), NAME_MAX_CHARS);
+        let e = err(&format!("{HEAD}#0 1!\n#12x 0!\n"));
+        assert!(e.starts_with("line 5: bad timestamp '#12x'"), "{e}");
+        assert!(err("$timescale 5 parsecs $end\n").starts_with("line 1: bad $timescale"));
+    }
+
+    /// `cargo test --release -- --ignored --nocapture import_64_mib`
+    #[test]
+    #[ignore = "timing run"]
+    fn import_64_mib() {
+        let mut s = String::from(HEAD);
+        let mut t = 0u64;
+        while s.len() < VCD_MAX_BYTES - 32 {
+            t += 1;
+            s.push_str(&format!("#{t} {}!\n", t & 1));
+        }
+        let start = std::time::Instant::now();
+        let imp = import(&s).unwrap();
+        println!("{} bytes, {} samples: {:?}", s.len(), imp.capture.len(), start.elapsed());
     }
 }
