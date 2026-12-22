@@ -5,7 +5,7 @@
 // Our own files are cached under their path without the query string, so
 // /webla/?demo=sensors and /webla/ share one entry. (v1 cached by full
 // URL and could pair an old index.html with a new app.js.)
-const CACHE = 'webla-v2';
+const CACHE = 'webla-v3';
 const SHELL = [
   './',
   'index.html',
@@ -39,13 +39,24 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Only same-origin GETs for the shell list or fonts/*.woff2 are handled;
+// everything else (other origins, firmware/, unknown paths) goes straight
+// to the network.
+function shellKey(url) {
+  if (url.origin !== self.location.origin) return null;
+  const scope = new URL(self.registration.scope);
+  if (!url.pathname.startsWith(scope.pathname)) return null;
+  const rel = url.pathname.slice(scope.pathname.length);
+  const listed = SHELL.some((p) => new URL(p, scope).pathname === url.pathname);
+  if (!listed && !/^fonts\/[^/]+\.woff2$/.test(rel)) return null;
+  return url.origin + url.pathname;
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  const own = url.origin === self.location.origin;
-  if (!own && !/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return;
-  const key = own ? url.origin + url.pathname : req;
+  const key = shellKey(new URL(req.url));
+  if (!key) return;
   e.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
