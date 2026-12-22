@@ -177,13 +177,42 @@ pub unsafe extern "C" fn wl_capture_find(c: *const Capture, mask: u8, value: u8,
 
 // ---- decoders -------------------------------------------------------------
 
-/// Channel numbers of 8 or more (JavaScript passes 255) mean "not connected".
-fn opt(ch: u8) -> Option<u8> {
-    (ch < 8).then_some(ch)
+/// Channel 255 (JavaScript's "not connected") is `None`; 0..=7 is a channel.
+/// Anything else is out of range.
+fn opt(ch: u8) -> Result<Option<u8>, String> {
+    match ch {
+        0..=7 => Ok(Some(ch)),
+        255 => Ok(None),
+        _ => Err("channel must be 0 to 7, or 255 for not connected".into()),
+    }
+}
+
+fn chan(ch: u8) -> Result<u8, String> {
+    if ch < 8 { Ok(ch) } else { Err("channel must be 0 to 7".into()) }
+}
+
+fn in_range(v: f64, lo: f64, hi: f64, what: &str) -> Result<f64, String> {
+    if v.is_finite() && v.fract() == 0.0 && (lo..=hi).contains(&v) {
+        Ok(v)
+    } else {
+        Err(format!("{what} must be a whole number from {} to {}", limits::commas(lo as u64), limits::commas(hi as u64)))
+    }
+}
+
+/// Box the decoder output, or null with the error in the text buffer.
+fn decoded(r: Result<Vec<Ann>, String>) -> *mut Vec<Ann> {
+    match r {
+        Ok(v) => boxed(v),
+        Err(e) => {
+            set_text(&e);
+            std::ptr::null_mut()
+        }
+    }
 }
 
 /// # Safety
-/// `c` must be a live capture pointer.
+/// `c` must be a live capture pointer. Returns null (message in the text
+/// buffer) when a setting is out of range.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wl_decode_uart(
     c: *const Capture,
@@ -194,19 +223,22 @@ pub unsafe extern "C" fn wl_decode_uart(
     stop_bits: u8,
     invert: u32,
 ) -> *mut Vec<Ann> {
-    let cfg = uart::UartCfg {
-        ch: ch.min(7),
-        baud,
-        data_bits,
-        parity: match parity {
-            1 => uart::Parity::Odd,
-            2 => uart::Parity::Even,
-            _ => uart::Parity::None,
-        },
-        stop_bits,
-        invert: invert != 0,
-    };
-    boxed(uart::decode(unsafe { r(c) }, &cfg))
+    let cfg = (|| {
+        Ok(uart::UartCfg {
+            ch: chan(ch)?,
+            baud: in_range(baud, limits::MIN_BAUD, limits::MAX_BAUD, "baud rate")?,
+            data_bits: in_range(data_bits.into(), 5.0, 9.0, "data bits")? as u8,
+            parity: match parity {
+                0 => uart::Parity::None,
+                1 => uart::Parity::Odd,
+                2 => uart::Parity::Even,
+                _ => return Err("parity must be 0, 1 or 2".to_string()),
+            },
+            stop_bits: in_range(stop_bits.into(), 1.0, 2.0, "stop bits")? as u8,
+            invert: invert != 0,
+        })
+    })();
+    decoded(cfg.map(|cfg| uart::decode(unsafe { r(c) }, &cfg)))
 }
 
 /// # Safety
@@ -220,7 +252,13 @@ pub unsafe extern "C" fn wl_uart_guess_baud(c: *const Capture, ch: u8) -> f64 {
 /// `c` must be a live capture pointer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wl_decode_i2c(c: *const Capture, scl: u8, sda: u8) -> *mut Vec<Ann> {
-    boxed(i2c::decode(unsafe { r(c) }, scl.min(7), sda.min(7)))
+    let chans = chan(scl).and_then(|scl| chan(sda).map(|sda| (scl, sda)));
+    decoded(chans.and_then(|(scl, sda)| {
+        if scl == sda {
+            return Err("SCL and SDA must be different channels".to_string());
+        }
+        Ok(i2c::decode(unsafe { r(c) }, scl, sda))
+    }))
 }
 
 /// `mode` is the SPI mode 0..=3; channel 255 means "not connected".
@@ -240,18 +278,20 @@ pub unsafe extern "C" fn wl_decode_spi(
     bits: u8,
     cs_active_high: u32,
 ) -> *mut Vec<Ann> {
-    let cfg = spi::SpiCfg {
-        clk: clk.min(7),
-        mosi: opt(mosi),
-        miso: opt(miso),
-        cs: opt(cs),
-        cpol: mode & 2 != 0,
-        cpha: mode & 1 != 0,
-        msb_first: msb_first != 0,
-        bits,
-        cs_active_high: cs_active_high != 0,
-    };
-    boxed(spi::decode(unsafe { r(c) }, &cfg))
+    let cfg = (|| {
+        Ok(spi::SpiCfg {
+            clk: chan(clk)?,
+            mosi: opt(mosi)?,
+            miso: opt(miso)?,
+            cs: opt(cs)?,
+            cpol: in_range(mode.into(), 0.0, 3.0, "mode")? as u8 & 2 != 0,
+            cpha: mode & 1 != 0,
+            msb_first: msb_first != 0,
+            bits: in_range(bits.into(), 1.0, 32.0, "word bits")? as u8,
+            cs_active_high: cs_active_high != 0,
+        })
+    })();
+    decoded(cfg.map(|cfg| spi::decode(unsafe { r(c) }, &cfg)))
 }
 
 /// # Safety
@@ -281,27 +321,32 @@ pub unsafe extern "C" fn wl_anns_free(v: *mut Vec<Ann>) {
 /// `c` must be a live capture pointer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wl_decode_onewire(c: *const Capture, ch: u8) -> *mut Vec<Ann> {
-    boxed(onewire::decode(unsafe { r(c) }, ch.min(7)))
+    decoded(chan(ch).map(|ch| onewire::decode(unsafe { r(c) }, ch)))
 }
 
 /// # Safety
 /// `c` must be a live capture pointer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wl_decode_ws2812(c: *const Capture, ch: u8) -> *mut Vec<Ann> {
-    boxed(ws2812::decode(unsafe { r(c) }, ch.min(7)))
+    decoded(chan(ch).map(|ch| ws2812::decode(unsafe { r(c) }, ch)))
 }
 
 /// # Safety
 /// `c` must be a live capture pointer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wl_decode_can(c: *const Capture, ch: u8, bitrate: f64, sample_point: f64, invert: u32) -> *mut Vec<Ann> {
-    let cfg = can::CanCfg {
-        ch: ch.min(7),
-        bitrate,
-        sample_point,
-        invert: invert != 0,
-    };
-    boxed(can::decode(unsafe { r(c) }, &cfg))
+    let cfg = (|| {
+        if !(0.5..=0.9).contains(&sample_point) {
+            return Err("sample point must be from 0.5 to 0.9".to_string());
+        }
+        Ok(can::CanCfg {
+            ch: chan(ch)?,
+            bitrate: in_range(bitrate, limits::MIN_CAN_BITRATE, limits::MAX_CAN_BITRATE, "bit rate")?,
+            sample_point,
+            invert: invert != 0,
+        })
+    })();
+    decoded(cfg.map(|cfg| can::decode(unsafe { r(c) }, &cfg)))
 }
 
 // ---- measurements -----------------------------------------------------------
@@ -423,6 +468,86 @@ mod tests {
             set_text("");
             assert!(wl_capture_new(bad, 16).is_null(), "{bad}");
             assert!(text().contains("1 Hz and 1 GHz"), "{bad}");
+        }
+    }
+
+    /// Null with `msg` in the text buffer, or a live result that is freed.
+    fn check(v: *mut Vec<Ann>, ok: bool, what: &str) {
+        if ok {
+            assert!(!v.is_null(), "{what} should decode");
+            unsafe { wl_anns_free(v) };
+        } else {
+            assert!(v.is_null(), "{what} should be refused");
+            assert!(!text().is_empty(), "{what} should leave a message");
+        }
+    }
+
+    #[test]
+    fn decoder_ranges() {
+        let c = wl_capture_new(1e6, 16);
+        unsafe {
+            let uart = |ch, baud, db, par, sb| wl_decode_uart(c, ch, baud, db, par, sb, 0);
+            for (ch, baud, db, par, sb, ok) in [
+                (0, 50.0, 5, 0, 1, true),
+                (7, 20e6, 9, 2, 2, true),
+                (8, 9600.0, 8, 0, 1, false),
+                (0, 49.0, 8, 0, 1, false),
+                (0, 20e6 + 1.0, 8, 0, 1, false),
+                (0, 9600.5, 8, 0, 1, false),
+                (0, 0.0, 8, 0, 1, false),
+                (0, -9600.0, 8, 0, 1, false),
+                (0, f64::NAN, 8, 0, 1, false),
+                (0, f64::INFINITY, 8, 0, 1, false),
+                (0, 9600.0, 4, 0, 1, false),
+                (0, 9600.0, 10, 0, 1, false),
+                (0, 9600.0, 8, 3, 1, false),
+                (0, 9600.0, 8, 0, 0, false),
+                (0, 9600.0, 8, 0, 3, false),
+            ] {
+                set_text("");
+                check(uart(ch, baud, db, par, sb), ok, &format!("uart {ch} {baud} {db} {par} {sb}"));
+            }
+
+            for (scl, sda, ok) in [(0, 7, true), (7, 0, true), (0, 8, false), (8, 0, false), (3, 3, false), (255, 0, false)] {
+                set_text("");
+                check(wl_decode_i2c(c, scl, sda), ok, &format!("i2c {scl} {sda}"));
+            }
+
+            for (clk, mosi, mode, bits, ok) in [
+                (0, 255, 0, 1, true),
+                (7, 7, 3, 32, true),
+                (8, 1, 0, 8, false),
+                (0, 8, 0, 8, false),
+                (0, 1, 4, 8, false),
+                (0, 1, 0, 0, false),
+                (0, 1, 0, 33, false),
+            ] {
+                set_text("");
+                check(wl_decode_spi(c, clk, mosi, 255, 255, mode, 1, bits, 0), ok, &format!("spi {clk} {mosi} {mode} {bits}"));
+            }
+
+            for (ch, ok) in [(0, true), (7, true), (8, false), (255, false)] {
+                set_text("");
+                check(wl_decode_onewire(c, ch), ok, &format!("onewire {ch}"));
+                set_text("");
+                check(wl_decode_ws2812(c, ch), ok, &format!("ws2812 {ch}"));
+            }
+
+            for (ch, rate, sp, ok) in [
+                (0, 10e3, 0.5, true),
+                (7, 1e6, 0.9, true),
+                (8, 500e3, 0.75, false),
+                (0, 9999.0, 0.75, false),
+                (0, 1e6 + 1.0, 0.75, false),
+                (0, 500e3, 0.49, false),
+                (0, 500e3, 0.91, false),
+                (0, 500e3, f64::NAN, false),
+                (0, f64::NAN, 0.75, false),
+            ] {
+                set_text("");
+                check(wl_decode_can(c, ch, rate, sp, 0), ok, &format!("can {ch} {rate} {sp}"));
+            }
+            wl_capture_free(c);
         }
     }
 

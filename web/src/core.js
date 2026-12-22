@@ -4,6 +4,10 @@
 // views, so every access goes through a fresh `mem` view. usize results
 // come back as signed i32 and are fixed with `>>> 0`.
 
+import { checkDecoder } from './checks.js';
+
+export { LIMITS, DECODERS, checkDecoder, checkCaptureSettings } from './checks.js';
+
 export async function loadCore(url = new URL('../core.wasm', import.meta.url)) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`could not load ${url} (${res.status})`);
@@ -38,7 +42,9 @@ export class Core {
   }
 
   newCapture(samplerate, capacity = 0) {
-    return new Capture(this, this.x.wl_capture_new(samplerate, capacity) >>> 0);
+    const ptr = this.x.wl_capture_new(samplerate, capacity) >>> 0;
+    if (!ptr) throw new RangeError(this.text());
+    return new Capture(this, ptr);
   }
 
   demo() {
@@ -113,12 +119,18 @@ export class Capture {
     this.ptr = ptr;
   }
 
+  /** The live pointer; throws once the capture has been freed. */
+  get live() {
+    if (!this.ptr) throw new Error('this capture has been freed');
+    return this.ptr;
+  }
+
   get length() {
-    return this.core.x.wl_capture_len(this.ptr);
+    return this.core.x.wl_capture_len(this.live);
   }
 
   get samplerate() {
-    return this.core.x.wl_capture_samplerate(this.ptr);
+    return this.core.x.wl_capture_samplerate(this.live);
   }
 
   get duration() {
@@ -128,62 +140,73 @@ export class Capture {
   /** @param {Uint8Array} bytes */
   append(bytes) {
     const x = this.core.x;
-    const p = x.wl_capture_reserve(this.ptr, bytes.length) >>> 0;
+    const ptr = this.live;
+    const p = x.wl_capture_reserve(ptr, bytes.length) >>> 0;
     this.core.mem.set(bytes, p);
-    x.wl_capture_commit(this.ptr, bytes.length);
+    if (!x.wl_capture_commit(ptr, bytes.length)) throw new Error(this.core.text());
   }
 
   /** (or, and) pairs for `ncols` columns; see Capture::columns in Rust. */
   columns(start, spp, ncols) {
+    const ptr = this.live;
     const p = this.core.buffer(2 * ncols);
-    this.core.x.wl_capture_columns(this.ptr, start, spp, ncols, p);
+    this.core.x.wl_capture_columns(ptr, start, spp, ncols, p);
     return this.core.mem.subarray(p, p + 2 * ncols);
   }
 
   sample(i) {
-    const p = this.core.x.wl_capture_data(this.ptr) >>> 0;
+    const p = this.core.x.wl_capture_data(this.live) >>> 0;
     return this.core.mem[p + i];
   }
 
   /** Next (forward) or previous sample whose masked value differs; -1 if none. */
   find(mask, value, from, forward = true) {
-    return this.core.x.wl_capture_find(this.ptr, mask, value, from, forward ? 1 : 0);
+    return this.core.x.wl_capture_find(this.live, mask, value, from, forward ? 1 : 0);
   }
 
-  decodeUart({ ch, baud, dataBits = 8, parity = 0, stopBits = 1, invert = false }) {
-    const v = this.core.x.wl_decode_uart(this.ptr, ch, baud, dataBits, parity, stopBits, invert ? 1 : 0) >>> 0;
-    return new Anns(this.core, v);
+  /** Wrap a decoder result, or throw the core's message when it refused. */
+  anns(v) {
+    if (!(v >>> 0)) throw new RangeError(this.core.text());
+    return new Anns(this.core, v >>> 0);
+  }
+
+  decodeUart(cfg) {
+    const { ch, baud, dataBits, parity, stopBits, invert } = checkDecoder('uart', cfg);
+    return this.anns(this.core.x.wl_decode_uart(this.live, ch, baud, dataBits, parity, stopBits, invert ? 1 : 0));
   }
 
   guessBaud(ch) {
-    return this.core.x.wl_uart_guess_baud(this.ptr, ch);
+    return this.core.x.wl_uart_guess_baud(this.live, ch);
   }
 
-  decodeI2c({ scl, sda }) {
-    return new Anns(this.core, this.core.x.wl_decode_i2c(this.ptr, scl, sda) >>> 0);
+  decodeI2c(cfg) {
+    const { scl, sda } = checkDecoder('i2c', cfg);
+    return this.anns(this.core.x.wl_decode_i2c(this.live, scl, sda));
   }
 
-  decodeSpi({ clk, mosi = 255, miso = 255, cs = 255, mode = 0, msbFirst = true, bits = 8, csActiveHigh = false }) {
-    const v = this.core.x.wl_decode_spi(this.ptr, clk, mosi, miso, cs, mode, msbFirst ? 1 : 0, bits, csActiveHigh ? 1 : 0) >>> 0;
-    return new Anns(this.core, v);
+  decodeSpi(cfg) {
+    const { clk, mosi, miso, cs, mode, msbFirst, bits, csActiveHigh } = checkDecoder('spi', cfg);
+    return this.anns(this.core.x.wl_decode_spi(this.live, clk, mosi, miso, cs, mode, msbFirst ? 1 : 0, bits, csActiveHigh ? 1 : 0));
   }
 
-  decodeOnewire({ ch }) {
-    return new Anns(this.core, this.core.x.wl_decode_onewire(this.ptr, ch) >>> 0);
+  decodeOnewire(cfg) {
+    return this.anns(this.core.x.wl_decode_onewire(this.live, checkDecoder('onewire', cfg).ch));
   }
 
-  decodeWs2812({ ch }) {
-    return new Anns(this.core, this.core.x.wl_decode_ws2812(this.ptr, ch) >>> 0);
+  decodeWs2812(cfg) {
+    return this.anns(this.core.x.wl_decode_ws2812(this.live, checkDecoder('ws2812', cfg).ch));
   }
 
-  decodeCan({ ch, bitrate = 500e3, samplePoint = 0.75, invert = false }) {
-    return new Anns(this.core, this.core.x.wl_decode_can(this.ptr, ch, bitrate, samplePoint, invert ? 1 : 0) >>> 0);
+  decodeCan(cfg) {
+    const { ch, bitrate, samplePoint, invert } = checkDecoder('can', cfg);
+    return this.anns(this.core.x.wl_decode_can(this.live, ch, bitrate, samplePoint, invert ? 1 : 0));
   }
 
   /** Timing of one channel over [start, end) samples. */
   measure(ch, start, end) {
+    const ptr = this.live;
     const p = this.core.buffer(11 * 8);
-    this.core.x.wl_measure(this.ptr, ch, start, end, p);
+    this.core.x.wl_measure(ptr, ch, start, end, p);
     // DataView: the scratch buffer is a byte allocation, not 8-aligned.
     const dv = new DataView(this.core.x.memory.buffer, p, 88);
     const f = (i) => dv.getFloat64(i * 8, true);
@@ -204,17 +227,17 @@ export class Capture {
 
   /** Nearest edge on `ch` within `radius` samples of `at`, or -1. */
   nearestEdge(ch, at, radius) {
-    return this.core.x.wl_nearest_edge(this.ptr, ch, at, radius);
+    return this.core.x.wl_nearest_edge(this.live, ch, at, radius);
   }
 
   /** Compact change-list encoding used by share links (not compressed). */
   shareBytes(nch = 8) {
-    this.core.x.wl_share_encode(this.ptr, nch);
+    this.core.x.wl_share_encode(this.live, nch);
     return this.core.bytes();
   }
 
   exportVcd(nch = 8) {
-    this.core.x.wl_vcd_export(this.ptr, nch);
+    this.core.x.wl_vcd_export(this.live, nch);
     return this.core.text();
   }
 

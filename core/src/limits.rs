@@ -9,6 +9,13 @@ pub const MAX_SAMPLERATE: f64 = 1e9;
 /// Slowest sample rate accepted by `wl_capture_new`: 1 Hz.
 pub const MIN_SAMPLERATE: f64 = 1.0;
 
+/// UART baud rate range, in bits per second.
+pub const MIN_BAUD: f64 = 50.0;
+pub const MAX_BAUD: f64 = 20e6;
+/// CAN bit rate range, in bits per second.
+pub const MIN_CAN_BITRATE: f64 = 10e3;
+pub const MAX_CAN_BITRATE: f64 = 1e6;
+
 /// Largest VCD file (64 MiB).
 pub const VCD_MAX_BYTES: usize = 64 << 20;
 /// Longest line in a VCD file (64 KiB).
