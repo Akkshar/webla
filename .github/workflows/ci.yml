@@ -24,7 +24,14 @@ jobs:
       - run: cargo build --release --target wasm32-unknown-unknown --manifest-path core/Cargo.toml
       - run: cp core/target/wasm32-unknown-unknown/release/webla_core.wasm web/core.wasm
       - name: Node tests (fake device, no hardware; every tools/*.test.mjs)
-        run: node --test --test-reporter=spec tools/*.test.mjs
+        run: |
+          status=0
+          for f in tools/*.test.mjs; do
+            echo "::group::$f"
+            node --test --test-reporter=spec "$f" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         if: github.event_name == 'push'
         with:
