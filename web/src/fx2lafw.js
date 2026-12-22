@@ -26,6 +26,58 @@ export const RATES = [
   1e6, 2e6, 3e6, 4e6, 6e6, 8e6, 12e6, 16e6, 24e6,
 ];
 
+const MAX_FILE = 64 * 1024; // largest firmware file we read at all
+const MAX_IMAGE = 16 * 1024; // the FX2's code RAM
+const NOT_FIRMWARE = "That file isn't fx2lafw firmware (expected a .fw or .ihx file up to 16 KB).";
+
+/**
+ * Check a firmware file and return its image. `.fw` is a raw image; `.ihx` is
+ * Intel HEX with data (00) and end-of-file (01) records only, every checksum
+ * verified and every byte inside the 16 KiB image. Nothing is fetched or sent
+ * anywhere: the caller reads the file locally and hands us the bytes.
+ * @param {string} name file name, for its extension
+ * @param {Uint8Array} bytes file contents
+ * @returns {Uint8Array}
+ */
+export function parseFirmware(name, bytes) {
+  const ext = /\.(fw|ihx)$/i.exec(String(name))?.[1].toLowerCase();
+  if (!ext || bytes.length > MAX_FILE) throw new Error(NOT_FIRMWARE);
+  if (ext === 'fw') {
+    if (bytes.length === 0 || bytes.length > MAX_IMAGE) throw new Error(NOT_FIRMWARE);
+    return Uint8Array.from(bytes);
+  }
+
+  const image = new Uint8Array(MAX_IMAGE);
+  let end = 0;
+  let sawEof = false;
+  const bad = (n, why) => new Error(`${NOT_FIRMWARE} (Intel HEX line ${n}: ${why}.)`);
+  const lines = new TextDecoder('ascii').decode(bytes).split(/\r\n|\n|\r/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    const n = i + 1;
+    if (sawEof) throw bad(n, 'data after the end record');
+    if (!/^:([0-9a-fA-F]{2})+$/.test(line)) throw bad(n, 'not a HEX record');
+    const rec = Uint8Array.from(line.slice(1).match(/../g), (h) => parseInt(h, 16));
+    const [len, hi, lo, type] = rec;
+    if (rec.length !== len + 5) throw bad(n, 'wrong length');
+    if (rec.reduce((a, b) => a + b, 0) & 0xff) throw bad(n, 'bad checksum');
+    if (type === 1) {
+      if (len !== 0) throw bad(n, 'end record has data');
+      sawEof = true;
+    } else if (type === 0) {
+      const addr = (hi << 8) | lo;
+      if (addr + len > MAX_IMAGE) throw bad(n, 'address outside the 16 KB image');
+      image.set(rec.subarray(4, 4 + len), addr);
+      end = Math.max(end, addr + len);
+    } else {
+      throw bad(n, `unsupported record type ${type}`);
+    }
+  }
+  if (!sawEof || end === 0) throw bad(lines.length, 'missing data or end record');
+  return image.slice(0, end);
+}
+
 const REQ_FIRMWARE = 0xa0; // FX2 boot ROM: read/write internal RAM
 const CPUCS = 0xe600; // FX2 CPU control register: 1 = hold in reset
 const CMD_GET_FW_VERSION = 0xb0;
@@ -121,6 +173,7 @@ export class Fx2Lafw {
    * @param {Uint8Array} image raw .fw image from sigrok-firmware-fx2lafw
    */
   async loadFirmware(image) {
+    if (image.length > MAX_IMAGE) throw new Error(NOT_FIRMWARE);
     await this.open();
     await this.#out(REQ_FIRMWARE, CPUCS, new Uint8Array([1]));
     for (let off = 0; off < image.length; off += 4096) {
