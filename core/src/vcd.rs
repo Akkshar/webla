@@ -261,7 +261,10 @@ pub fn import(text: &str) -> Result<Imported, String> {
             times.sort_unstable();
             times.dedup();
             let step = times.windows(2).fold(0, |g, w| gcd(g, w[1] - w[0]));
-            if step == 0 { 1.0 / timescale } else { 1.0 / (step as f64 * timescale) }
+            let r = if step == 0 { 1.0 / timescale } else { 1.0 / (step as f64 * timescale) };
+            // 1e-9 isn't exact in binary: 1 / 1e-9 is 999999999.9999999. Snap float noise to whole Hz.
+            let whole = r.round();
+            if (r - whole).abs() <= r * 1e-12 { whole } else { r }
         }
     };
     check_rate(sr, None)?;
