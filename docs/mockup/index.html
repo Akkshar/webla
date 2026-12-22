@@ -1,0 +1,1473 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; img-src 'self' data:; font-src 'self'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>webla · UI mockup (issue #4)</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%231f6b4f'/%3E%3Cpath d='M8 42h10V22h10v20h8V22h8v20h12' fill='none' stroke='%23f2f7f4' stroke-width='5' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="mockup.css" />
+  </head>
+  <body>
+    <nav class="doc-nav" aria-label="Mockup sections">
+      <span class="doc-nav__title">webla UI mockup · #4</span>
+      <div class="doc-nav__links">
+        <a href="#main-screen">1. Main screen</a>
+        <a href="#first-run">2. First run</a>
+        <a href="#capture-states">3. Capture &amp; trigger</a>
+        <a href="#error-states">4. Error states</a>
+        <a href="#decoder-setup">5. Decoder setup</a>
+        <a href="#shortcuts">6. Shortcuts</a>
+        <a href="#responsive">7. Tablet &amp; phone</a>
+        <a href="#wire-colours">8. Wire colours</a>
+      </div>
+      <span class="doc-nav__meta">static HTML+CSS · no scripts · no style=</span>
+    </nav>
+
+    <main class="sheet">
+      <p class="spec-note">
+        <strong>Direction mockup for owner review (issue #4).</strong>
+        Zero scripts, zero inline <code>style=</code> attributes, zero external requests.
+        Runs under <code>default-src 'none'; style-src 'self'; img-src 'self' data:; font-src 'self'</code>.
+        Fallback system fonts are shown here; Atkinson Hyperlegible Next and Martian Mono are self-hosted in ticket U2.
+        No files under <code>web/</code> are changed by this PR.
+      </p>
+
+      <!-- =================================================================
+           1. MAIN SCREEN — SERIAL-BUS DEMO
+           ================================================================= -->
+      <section class="section" id="main-screen">
+        <div class="section__head">
+          <span class="section__num">01</span>
+          <h2>Main screen — serial-bus demo</h2>
+          <span class="section__sub">Bar · status line · overview strip · ruler · cursor bar · 8 wire lanes · 3 decoder lanes · side panel · decoded drawer</span>
+        </div>
+
+        <div class="app-frame app-frame--with-drawer">
+          <!-- Top bar -->
+          <div class="bar">
+            <div class="brand">
+              <span class="brand__mark">webla</span>
+              <span class="brand__tag">logic analyser</span>
+            </div>
+
+            <div class="bar__group" role="group" aria-label="Source">
+              <span class="btn">Connect analyser</span>
+              <span class="select-mock select-mock--ui">Demo: serial buses</span>
+              <span class="btn">Open VCD</span>
+            </div>
+
+            <div class="bar__group bar__group--sep" role="group" aria-label="Capture settings">
+              <span class="ctrl-label">Rate <span class="select-mock">6 MHz</span></span>
+              <span class="ctrl-label">Samples <span class="select-mock">10 M</span></span>
+              <span class="ctrl-span">= 1.67 s</span>
+              <span class="ctrl-label">Trigger <span class="select-mock">D3 · CH4</span> <span class="select-mock select-mock--ui">rising</span></span>
+              <span class="btn btn--primary">Capture</span>
+              <span class="btn btn--disabled">Stop</span>
+            </div>
+
+            <div class="bar__group bar__group--right">
+              <span class="btn">Copy link</span>
+              <span class="btn">Save VCD</span>
+            </div>
+          </div>
+
+          <!-- Status line -->
+          <div class="status-line">
+            <span class="status-line__text">
+              <span class="status-line__mono">Demo: serial buses</span>
+              <span class="status-line__sep">·</span>
+              <span class="status-line__mono">8 MHz</span>
+              <span class="status-line__sep">·</span>
+              <span class="status-line__mono">400,000 samples</span>
+              <span class="status-line__sep">·</span>
+              <span class="status-line__mono">50 ms</span>
+              <span class="status-line__sep">·</span>
+              Ready
+            </span>
+          </div>
+
+          <!-- Workspace: waveforms + side panel -->
+          <div class="workspace">
+            <div class="scope">
+              <!-- Overview strip (whole 50 ms capture) -->
+              <div class="overview-row">
+                <div class="overview-row__label">
+                  <span>Overview</span>
+                  <span class="overview-row__span">50 ms</span>
+                </div>
+                <svg class="overview-svg" viewBox="0 0 1000 28" preserveAspectRatio="none" aria-label="Whole 50 ms capture overview with 0.4 to 6.6 ms window boxed">
+                  <!-- 5 packet clusters at 0, 10, 20, 30, 40 ms -->
+                  <rect class="svg-overview-bar-d0" x="8" y="3" width="33" height="4" />
+                  <rect class="svg-overview-bar-d1" x="60" y="9" width="6" height="4" />
+                  <rect class="svg-overview-bar-d1" x="80" y="9" width="10" height="4" />
+                  <rect class="svg-overview-bar-d3" x="130" y="15" width="3" height="4" />
+                  <rect class="svg-overview-bar-d0" x="208" y="3" width="36" height="4" />
+                  <rect class="svg-overview-bar-d1" x="260" y="9" width="6" height="4" />
+                  <rect class="svg-overview-bar-d1" x="280" y="9" width="10" height="4" />
+                  <rect class="svg-overview-bar-d3" x="330" y="15" width="3" height="4" />
+                  <rect class="svg-overview-bar-d0" x="408" y="3" width="32" height="4" />
+                  <rect class="svg-overview-bar-d1" x="460" y="9" width="6" height="4" />
+                  <rect class="svg-overview-bar-d1" x="480" y="9" width="10" height="4" />
+                  <rect class="svg-overview-bar-d3" x="530" y="15" width="3" height="4" />
+                  <rect class="svg-overview-bar-d0" x="608" y="3" width="28" height="4" />
+                  <rect class="svg-overview-bar-d1" x="660" y="9" width="6" height="4" />
+                  <rect class="svg-overview-bar-d1" x="680" y="9" width="10" height="4" />
+                  <rect class="svg-overview-bar-d3" x="730" y="15" width="3" height="4" />
+                  <rect class="svg-overview-bar-d0" x="808" y="3" width="10" height="4" />
+                  <rect class="svg-overview-bar-d1" x="860" y="9" width="6" height="4" />
+                  <rect class="svg-overview-bar-d1" x="880" y="9" width="10" height="4" />
+                  <rect class="svg-overview-bar-d3" x="930" y="15" width="3" height="4" />
+                  <!-- PWM 1 kHz ticks -->
+                  <path class="svg-overview-bar-d7" d="M0,22h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5zm20,0h5v3h-5z" />
+                  <!-- Visible window box -->
+                  <rect class="svg-overview-win" x="7" y="1" width="128" height="26" />
+                </svg>
+              </div>
+
+              <!-- Ruler -->
+              <div class="ruler-row">
+                <div class="ruler-row__gutter">time</div>
+                <svg class="ruler-svg" viewBox="0 0 1000 26" aria-hidden="true">
+                  <!-- Segment 1: UART 0.385..1.13 ms -->
+                  <line class="svg-ruler-tick" x1="7" y1="16" x2="7" y2="26" />
+                  <text class="svg-ruler-txt" x="10" y="12">0.400 ms</text>
+                  <line class="svg-ruler-tick" x1="96" y1="18" x2="96" y2="26" />
+                  <text class="svg-ruler-txt" x="99" y="12">0.600</text>
+                  <line class="svg-ruler-tick" x1="185" y1="18" x2="185" y2="26" />
+                  <text class="svg-ruler-txt" x="188" y="12">0.800</text>
+                  <line class="svg-ruler-tick" x1="274" y1="18" x2="274" y2="26" />
+                  <text class="svg-ruler-txt" x="277" y="12">1.000</text>
+                  <!-- Axis break 1 -->
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="26" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="26" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="26" />
+                  <!-- Segment 2: I2C 2.990..3.305 ms -->
+                  <line class="svg-ruler-tick" x1="358" y1="16" x2="358" y2="26" />
+                  <text class="svg-ruler-txt" x="361" y="12">3.000 ms</text>
+                  <line class="svg-ruler-tick" x1="461" y1="18" x2="461" y2="26" />
+                  <text class="svg-ruler-txt" x="464" y="12">3.100</text>
+                  <line class="svg-ruler-tick" x1="564" y1="18" x2="564" y2="26" />
+                  <text class="svg-ruler-txt" x="567" y="12">3.200</text>
+                  <!-- Axis break 2 -->
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="26" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="26" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="26" />
+                  <!-- Segment 3: SPI 6.496..6.538 ms -->
+                  <line class="svg-ruler-tick" x1="718" y1="16" x2="718" y2="26" />
+                  <text class="svg-ruler-txt" x="721" y="12">6.500 ms</text>
+                  <line class="svg-ruler-tick" x1="792" y1="18" x2="792" y2="26" />
+                  <text class="svg-ruler-txt" x="795" y="12">6.510</text>
+                  <line class="svg-ruler-tick" x1="866" y1="18" x2="866" y2="26" />
+                  <text class="svg-ruler-txt" x="869" y="12">6.520</text>
+                  <!-- Cursor A/B flags -->
+                  <polygon class="svg-cursor-tri" points="711,13 724,13 717.7,25" />
+                  <text class="svg-cursor-txt" x="717.7" y="20">A</text>
+                  <polygon class="svg-cursor-tri" points="956,13 969,13 962.9,25" />
+                  <text class="svg-cursor-txt" x="962.9" y="20">B</text>
+                </svg>
+              </div>
+
+              <!-- Cursor bar -->
+              <div class="cursor-bar" role="region" aria-label="Cursor measurements">
+                <span class="cursor-item"><span class="cursor-tag">A</span> 6.500 ms</span>
+                <span class="cursor-item"><span class="cursor-tag">B</span> 6.533 ms</span>
+                <span class="cursor-item"><span class="cursor-muted">Δt</span> 33.0 µs</span>
+                <span class="cursor-item"><span class="cursor-muted">1/Δt</span> 30.30 kHz</span>
+                <span class="cursor-item"><span class="cursor-muted">D3 (CH4):</span> 64 edges</span>
+                <span class="cursor-bar__right">
+                  <span>Click A · Shift-click B · Esc clear</span>
+                </span>
+              </div>
+
+              <!-- D0 CH1: UART TX -->
+              <div class="lane lane--d0">
+                <div class="lane__label">
+                  <span class="lane__id">D0</span>
+                  <span class="lane__pill">CH1</span>
+                  <span class="lane__name">UART TX</span>
+                </div>
+                <svg class="wave-svg" viewBox="0 0 1000 34" aria-label="D0 CH1 UART TX waveform">
+                  <line class="svg-grid" x1="96" y1="0" x2="96" y2="34" />
+                  <line class="svg-grid" x1="185" y1="0" x2="185" y2="34" />
+                  <line class="svg-grid" x1="274" y1="0" x2="274" y2="34" />
+                  <line class="svg-grid" x1="461" y1="0" x2="461" y2="34" />
+                  <line class="svg-grid" x1="564" y1="0" x2="564" y2="34" />
+                  <line class="svg-grid" x1="866" y1="0" x2="866" y2="34" />
+                  <rect class="svg-cursor-band" x="717.7" y="0" width="245.2" height="34" />
+                  <path class="svg-trace svg-trace--d0" d="M0.0,8.0H6.7V26.0H22.2V8.0H26.0V26.0H33.8V8.0H37.6V26.0H41.5V8.0H47.3V26.0H51.2V8.0H55.0V26.0H58.9V8.0H62.8V26.0H70.5V8.0H78.2V26.0H82.1V8.0H87.9V26.0H99.5V8.0H107.3V26.0H111.1V8.0H118.9V26.0H122.7V8.0H128.5V26.0H140.1V8.0H147.9V26.0H151.7V8.0H159.5V26.0H163.4V8.0H169.2V26.0H173.0V8.0H188.5V26.0H192.4V8.0H200.1V26.0H204.0V8.0H209.8V26.0H233.0V8.0H236.9V26.0H244.6V8.0H250.4V26.0H258.1V8.0H265.9V26.0H273.6V8.0H281.3V26.0H285.2V8.0H291.0V26.0H298.7V8.0H302.6V26.0H310.4V8.0H322.0V26.0H325.8V8.0H332.0" />
+                  <path class="svg-trace svg-trace--d0" d="M348,8H672" />
+                  <path class="svg-trace svg-trace--d0" d="M688,8H1000" />
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="34" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="34" />
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="34" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="34" />
+                  <line class="svg-cursor-a" x1="717.7" y1="0" x2="717.7" y2="34" />
+                  <line class="svg-cursor-b" x1="962.9" y1="0" x2="962.9" y2="34" />
+                </svg>
+              </div>
+
+              <!-- D1 CH2: I2C SCL -->
+              <div class="lane lane--d1">
+                <div class="lane__label">
+                  <span class="lane__id">D1</span>
+                  <span class="lane__pill">CH2</span>
+                  <span class="lane__name">I²C SCL</span>
+                </div>
+                <svg class="wave-svg" viewBox="0 0 1000 34" aria-label="D1 CH2 I2C SCL waveform">
+                  <line class="svg-grid" x1="96" y1="0" x2="96" y2="34" />
+                  <line class="svg-grid" x1="185" y1="0" x2="185" y2="34" />
+                  <line class="svg-grid" x1="274" y1="0" x2="274" y2="34" />
+                  <line class="svg-grid" x1="461" y1="0" x2="461" y2="34" />
+                  <line class="svg-grid" x1="564" y1="0" x2="564" y2="34" />
+                  <line class="svg-grid" x1="866" y1="0" x2="866" y2="34" />
+                  <rect class="svg-cursor-band" x="717.7" y="0" width="245.2" height="34" />
+                  <path class="svg-trace svg-trace--d1" d="M0,8H332" />
+                  <path class="svg-trace svg-trace--d1" d="M348.0,8.0H363.4V26.0H368.6V8.0H373.7V26.0H378.9V8.0H384.0V26.0H389.1V8.0H394.3V26.0H399.4V8.0H404.6V26.0H409.7V8.0H414.9V26.0H420.0V8.0H425.1V26.0H430.3V8.0H435.4V26.0H440.6V8.0H445.7V26.0H450.9V8.0H456.0V26.0H461.1V8.0H466.3V26.0H471.4V8.0H476.6V26.0H481.7V8.0H486.9V26.0H492.0V8.0H497.1V26.0H502.3V8.0H507.4V26.0H512.6V8.0H517.7V26.0H522.9V8.0H528.0V26.0H533.1V8.0H538.3V26.0H543.4V8.0H548.6V26.0H553.7V8.0H558.9V26.0H564.0V8.0H569.1V26.0H574.3V8.0H579.4V26.0H584.6V8.0H589.7V26.0H594.9V8.0H600.0V26.0H605.1V8.0H610.3V26.0H615.4V8.0H620.6V26.0H625.7V8.0H630.9V26.0H636.0V8.0H641.1V26.0H646.3V8.0H672.0" />
+                  <path class="svg-trace svg-trace--d1" d="M688,8H1000" />
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="34" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="34" />
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="34" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="34" />
+                  <line class="svg-cursor-a" x1="717.7" y1="0" x2="717.7" y2="34" />
+                  <line class="svg-cursor-b" x1="962.9" y1="0" x2="962.9" y2="34" />
+                </svg>
+              </div>
+
+              <!-- D2 CH3: I2C SDA -->
+              <div class="lane lane--d2">
+                <div class="lane__label">
+                  <span class="lane__id">D2</span>
+                  <span class="lane__pill">CH3</span>
+                  <span class="lane__name">I²C SDA</span>
+                </div>
+                <svg class="wave-svg" viewBox="0 0 1000 34" aria-label="D2 CH3 I2C SDA waveform">
+                  <line class="svg-grid" x1="96" y1="0" x2="96" y2="34" />
+                  <line class="svg-grid" x1="185" y1="0" x2="185" y2="34" />
+                  <line class="svg-grid" x1="274" y1="0" x2="274" y2="34" />
+                  <line class="svg-grid" x1="461" y1="0" x2="461" y2="34" />
+                  <line class="svg-grid" x1="564" y1="0" x2="564" y2="34" />
+                  <line class="svg-grid" x1="866" y1="0" x2="866" y2="34" />
+                  <rect class="svg-cursor-band" x="717.7" y="0" width="245.2" height="34" />
+                  <path class="svg-trace svg-trace--d2" d="M0,8H332" />
+                  <path class="svg-trace svg-trace--d2" d="M348.0,8.0H358.3V26.0H376.3V8.0H417.4V26.0H551.1V8.0H561.4V26.0H571.7V8.0H582.0V26.0H592.3V8.0H633.4V26.0H648.9V8.0H672.0" />
+                  <path class="svg-trace svg-trace--d2" d="M688,8H1000" />
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="34" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="34" />
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="34" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="34" />
+                  <line class="svg-cursor-a" x1="717.7" y1="0" x2="717.7" y2="34" />
+                  <line class="svg-cursor-b" x1="962.9" y1="0" x2="962.9" y2="34" />
+                </svg>
+              </div>
+
+              <!-- D3 CH4: SPI SCK (fixed orange #c26210) -->
+              <div class="lane lane--d3">
+                <div class="lane__label">
+                  <span class="lane__id">D3</span>
+                  <span class="lane__pill">CH4</span>
+                  <span class="lane__name">SPI SCK</span>
+                </div>
+                <svg class="wave-svg" viewBox="0 0 1000 34" aria-label="D3 CH4 SPI SCK waveform">
+                  <line class="svg-grid" x1="96" y1="0" x2="96" y2="34" />
+                  <line class="svg-grid" x1="185" y1="0" x2="185" y2="34" />
+                  <line class="svg-grid" x1="274" y1="0" x2="274" y2="34" />
+                  <line class="svg-grid" x1="461" y1="0" x2="461" y2="34" />
+                  <line class="svg-grid" x1="564" y1="0" x2="564" y2="34" />
+                  <line class="svg-grid" x1="866" y1="0" x2="866" y2="34" />
+                  <rect class="svg-cursor-band" x="717.7" y="0" width="245.2" height="34" />
+                  <path class="svg-trace svg-trace--d3" d="M0,26H332" />
+                  <path class="svg-trace svg-trace--d3" d="M348,26H672" />
+                  <path class="svg-trace svg-trace--d3" d="M688.0,26.0H725.1V8.0H728.9V26.0H732.6V8.0H736.3V26.0H740.0V8.0H743.7V26.0H747.4V8.0H751.1V26.0H754.9V8.0H758.6V26.0H762.3V8.0H766.0V26.0H769.7V8.0H773.4V26.0H777.1V8.0H780.9V26.0H784.6V8.0H788.3V26.0H792.0V8.0H795.7V26.0H799.4V8.0H803.1V26.0H806.9V8.0H810.6V26.0H814.3V8.0H818.0V26.0H821.7V8.0H825.4V26.0H829.1V8.0H832.9V26.0H836.6V8.0H840.3V26.0H844.0V8.0H847.7V26.0H851.4V8.0H855.1V26.0H858.9V8.0H862.6V26.0H866.3V8.0H870.0V26.0H873.7V8.0H877.4V26.0H881.1V8.0H884.9V26.0H888.6V8.0H892.3V26.0H896.0V8.0H899.7V26.0H903.4V8.0H907.1V26.0H910.9V8.0H914.6V26.0H918.3V8.0H922.0V26.0H925.7V8.0H929.4V26.0H933.1V8.0H936.9V26.0H940.6V8.0H944.3V26.0H948.0V8.0H951.7V26.0H955.4V8.0H959.1V26.0H1000.0" />
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="34" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="34" />
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="34" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="34" />
+                  <line class="svg-cursor-a" x1="717.7" y1="0" x2="717.7" y2="34" />
+                  <line class="svg-cursor-b" x1="962.9" y1="0" x2="962.9" y2="34" />
+                </svg>
+              </div>
+
+              <!-- D4 CH5: SPI MOSI (fixed yellow #947600) -->
+              <div class="lane lane--d4">
+                <div class="lane__label">
+                  <span class="lane__id">D4</span>
+                  <span class="lane__pill">CH5</span>
+                  <span class="lane__name">SPI MOSI</span>
+                </div>
+                <svg class="wave-svg" viewBox="0 0 1000 34" aria-label="D4 CH5 SPI MOSI waveform">
+                  <line class="svg-grid" x1="96" y1="0" x2="96" y2="34" />
+                  <line class="svg-grid" x1="185" y1="0" x2="185" y2="34" />
+                  <line class="svg-grid" x1="274" y1="0" x2="274" y2="34" />
+                  <line class="svg-grid" x1="461" y1="0" x2="461" y2="34" />
+                  <line class="svg-grid" x1="564" y1="0" x2="564" y2="34" />
+                  <line class="svg-grid" x1="866" y1="0" x2="866" y2="34" />
+                  <rect class="svg-cursor-band" x="717.7" y="0" width="245.2" height="34" />
+                  <path class="svg-trace svg-trace--d4" d="M0,26H332" />
+                  <path class="svg-trace svg-trace--d4" d="M348,26H672" />
+                  <path class="svg-trace svg-trace--d4" d="M688.0,26.0H721.4V8.0H728.9V26.0H743.7V8.0H780.9V26.0H1000.0" />
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="34" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="34" />
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="34" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="34" />
+                  <line class="svg-cursor-a" x1="717.7" y1="0" x2="717.7" y2="34" />
+                  <line class="svg-cursor-b" x1="962.9" y1="0" x2="962.9" y2="34" />
+                </svg>
+              </div>
+
+              <!-- D5 CH6: SPI MISO -->
+              <div class="lane lane--d5">
+                <div class="lane__label">
+                  <span class="lane__id">D5</span>
+                  <span class="lane__pill">CH6</span>
+                  <span class="lane__name">SPI MISO</span>
+                </div>
+                <svg class="wave-svg" viewBox="0 0 1000 34" aria-label="D5 CH6 SPI MISO waveform">
+                  <line class="svg-grid" x1="96" y1="0" x2="96" y2="34" />
+                  <line class="svg-grid" x1="185" y1="0" x2="185" y2="34" />
+                  <line class="svg-grid" x1="274" y1="0" x2="274" y2="34" />
+                  <line class="svg-grid" x1="461" y1="0" x2="461" y2="34" />
+                  <line class="svg-grid" x1="564" y1="0" x2="564" y2="34" />
+                  <line class="svg-grid" x1="866" y1="0" x2="866" y2="34" />
+                  <rect class="svg-cursor-band" x="717.7" y="0" width="245.2" height="34" />
+                  <path class="svg-trace svg-trace--d5" d="M0,26H332" />
+                  <path class="svg-trace svg-trace--d5" d="M348,26H672" />
+                  <path class="svg-trace svg-trace--d5" d="M688.0,26.0H721.4V8.0H803.1V26.0H810.6V8.0H840.3V26.0H847.7V8.0H855.1V26.0H922.0V8.0H936.9V26.0H1000.0" />
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="34" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="34" />
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="34" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="34" />
+                  <line class="svg-cursor-a" x1="717.7" y1="0" x2="717.7" y2="34" />
+                  <line class="svg-cursor-b" x1="962.9" y1="0" x2="962.9" y2="34" />
+                </svg>
+              </div>
+
+              <!-- D6 CH7: SPI CS# -->
+              <div class="lane lane--d6">
+                <div class="lane__label">
+                  <span class="lane__id">D6</span>
+                  <span class="lane__pill">CH7</span>
+                  <span class="lane__name">SPI CS#</span>
+                </div>
+                <svg class="wave-svg" viewBox="0 0 1000 34" aria-label="D6 CH7 SPI CS# waveform">
+                  <line class="svg-grid" x1="96" y1="0" x2="96" y2="34" />
+                  <line class="svg-grid" x1="185" y1="0" x2="185" y2="34" />
+                  <line class="svg-grid" x1="274" y1="0" x2="274" y2="34" />
+                  <line class="svg-grid" x1="461" y1="0" x2="461" y2="34" />
+                  <line class="svg-grid" x1="564" y1="0" x2="564" y2="34" />
+                  <line class="svg-grid" x1="866" y1="0" x2="866" y2="34" />
+                  <rect class="svg-cursor-band" x="717.7" y="0" width="245.2" height="34" />
+                  <path class="svg-trace svg-trace--d6" d="M0,8H332" />
+                  <path class="svg-trace svg-trace--d6" d="M348,8H672" />
+                  <path class="svg-trace svg-trace--d6" d="M688.0,8.0H717.7V26.0H962.9V8.0H1000.0" />
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="34" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="34" />
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="34" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="34" />
+                  <line class="svg-cursor-a" x1="717.7" y1="0" x2="717.7" y2="34" />
+                  <line class="svg-cursor-b" x1="962.9" y1="0" x2="962.9" y2="34" />
+                </svg>
+              </div>
+
+              <!-- D7 CH8: PWM 1 kHz -->
+              <div class="lane lane--d7">
+                <div class="lane__label">
+                  <span class="lane__id">D7</span>
+                  <span class="lane__pill">CH8</span>
+                  <span class="lane__name">PWM 1 kHz</span>
+                </div>
+                <svg class="wave-svg" viewBox="0 0 1000 34" aria-label="D7 CH8 PWM 1 kHz waveform">
+                  <line class="svg-grid" x1="96" y1="0" x2="96" y2="34" />
+                  <line class="svg-grid" x1="185" y1="0" x2="185" y2="34" />
+                  <line class="svg-grid" x1="274" y1="0" x2="274" y2="34" />
+                  <line class="svg-grid" x1="461" y1="0" x2="461" y2="34" />
+                  <line class="svg-grid" x1="564" y1="0" x2="564" y2="34" />
+                  <line class="svg-grid" x1="866" y1="0" x2="866" y2="34" />
+                  <rect class="svg-cursor-band" x="717.7" y="0" width="245.2" height="34" />
+                  <path class="svg-trace svg-trace--d7" d="M0.0,26.0H274.1V8.0H332.0" />
+                  <path class="svg-trace svg-trace--d7" d="M348.0,26.0H358.3V8.0H615.4V26.0H672.0" />
+                  <path class="svg-trace svg-trace--d7" d="M688,26H1000" />
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="34" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="34" />
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="34" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="34" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="34" />
+                  <line class="svg-cursor-a" x1="717.7" y1="0" x2="717.7" y2="34" />
+                  <line class="svg-cursor-b" x1="962.9" y1="0" x2="962.9" y2="34" />
+                </svg>
+              </div>
+
+              <!-- Decoder lane 1: UART -->
+              <div class="lane lane--decoder">
+                <div class="lane__label">
+                  <span class="lane__dec">UART D0</span>
+                  <span class="lane__sub">115200 8N1</span>
+                </div>
+                <svg class="wave-svg" viewBox="0 0 1000 30" aria-label="UART decoded lane: H e l l o SP f r">
+                  <rect class="svg-cursor-band" x="717.7" y="0" width="245.2" height="30" />
+                  <rect class="ann-data" x="6.7" y="5" width="38" height="20" rx="2" /><text class="ann-txt" x="25.7" y="15">H</text>
+                  <rect class="ann-data" x="47.3" y="5" width="38" height="20" rx="2" /><text class="ann-txt" x="66.3" y="15">e</text>
+                  <rect class="ann-data" x="87.9" y="5" width="38" height="20" rx="2" /><text class="ann-txt" x="106.9" y="15">l</text>
+                  <rect class="ann-data" x="128.5" y="5" width="38" height="20" rx="2" /><text class="ann-txt" x="147.5" y="15">l</text>
+                  <rect class="ann-data" x="169.2" y="5" width="38" height="20" rx="2" /><text class="ann-txt" x="188.2" y="15">o</text>
+                  <rect class="ann-data" x="209.8" y="5" width="38" height="20" rx="2" /><text class="ann-txt" x="228.8" y="15">20</text>
+                  <rect class="ann-data" x="250.4" y="5" width="38" height="20" rx="2" /><text class="ann-txt" x="269.4" y="15">f</text>
+                  <rect class="ann-data" x="291.0" y="5" width="38" height="20" rx="2" /><text class="ann-txt" x="310.0" y="15">r</text>
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="30" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="30" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="30" />
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="30" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="30" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="30" />
+                  <line class="svg-cursor-a" x1="717.7" y1="0" x2="717.7" y2="30" />
+                  <line class="svg-cursor-b" x1="962.9" y1="0" x2="962.9" y2="30" />
+                </svg>
+              </div>
+
+              <!-- Decoder lane 2: I2C -->
+              <div class="lane lane--decoder">
+                <div class="lane__label">
+                  <span class="lane__dec">I²C D1/D2</span>
+                  <span class="lane__sub">SCL · SDA</span>
+                </div>
+                <svg class="wave-svg" viewBox="0 0 1000 30" aria-label="I2C decoded lane: S W 3C A 00 A AF A P">
+                  <rect class="svg-cursor-band" x="717.7" y="0" width="245.2" height="30" />
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="30" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="30" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="30" />
+                  <rect class="ann-mark" x="353" y="5" width="12" height="20" rx="2" /><text class="ann-txt ann-txt--mark" x="359" y="15">S</text>
+                  <rect class="ann-addr" x="366" y="5" width="80.5" height="20" rx="2" /><text class="ann-txt ann-txt--addr" x="406.3" y="15">W 3C</text>
+                  <rect class="ann-ack" x="447.5" y="5" width="11" height="20" rx="2" /><text class="ann-txt ann-txt--ack" x="453" y="15">A</text>
+                  <rect class="ann-data" x="459.5" y="5" width="80" height="20" rx="2" /><text class="ann-txt" x="499.5" y="15">00</text>
+                  <rect class="ann-ack" x="540.5" y="5" width="11" height="20" rx="2" /><text class="ann-txt ann-txt--ack" x="546" y="15">A</text>
+                  <rect class="ann-data" x="552.5" y="5" width="79.5" height="20" rx="2" /><text class="ann-txt" x="592.3" y="15">AF</text>
+                  <rect class="ann-ack" x="633" y="5" width="11" height="20" rx="2" /><text class="ann-txt ann-txt--ack" x="638.5" y="15">A</text>
+                  <rect class="ann-mark" x="645" y="5" width="12" height="20" rx="2" /><text class="ann-txt ann-txt--mark" x="651" y="15">P</text>
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="30" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="30" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="30" />
+                  <line class="svg-cursor-a" x1="717.7" y1="0" x2="717.7" y2="30" />
+                  <line class="svg-cursor-b" x1="962.9" y1="0" x2="962.9" y2="30" />
+                </svg>
+              </div>
+
+              <!-- Decoder lane 3: SPI (3 rows: MOSI, MISO, CS) -->
+              <div class="lane lane--decoder">
+                <div class="lane__label">
+                  <span class="lane__dec">SPI D3–D6</span>
+                  <span class="lane__sub">MOSI · MISO · CS</span>
+                </div>
+                <svg class="wave-svg" viewBox="0 0 1000 70" aria-label="SPI decoded lane: MOSI 9F 00 00 00, MISO FF EF 40 18, CS">
+                  <rect class="svg-cursor-band" x="717.7" y="0" width="245.2" height="70" />
+                  <rect class="svg-break-bg" x="332" y="0" width="16" height="70" />
+                  <line class="svg-break-line" x1="336" y1="0" x2="332" y2="70" />
+                  <line class="svg-break-line" x1="348" y1="0" x2="344" y2="70" />
+                  <rect class="svg-break-bg" x="672" y="0" width="16" height="70" />
+                  <line class="svg-break-line" x1="676" y1="0" x2="672" y2="70" />
+                  <line class="svg-break-line" x1="688" y1="0" x2="684" y2="70" />
+                  <!-- Row labels -->
+                  <text class="ann-row-lbl" x="712" y="14">MOSI</text>
+                  <text class="ann-row-lbl" x="712" y="35">MISO</text>
+                  <text class="ann-row-lbl" x="712" y="56">CS#</text>
+                  <!-- MOSI -->
+                  <rect class="ann-data" x="721.4" y="5" width="58.5" height="18" rx="2" /><text class="ann-txt" x="750.6" y="14">9F</text>
+                  <rect class="ann-data" x="780.9" y="5" width="58.4" height="18" rx="2" /><text class="ann-txt" x="810.1" y="14">00</text>
+                  <rect class="ann-data" x="840.3" y="5" width="58.4" height="18" rx="2" /><text class="ann-txt" x="869.5" y="14">00</text>
+                  <rect class="ann-data" x="899.7" y="5" width="58.5" height="18" rx="2" /><text class="ann-txt" x="929.0" y="14">00</text>
+                  <!-- MISO -->
+                  <rect class="ann-data" x="721.4" y="26" width="58.5" height="18" rx="2" /><text class="ann-txt" x="750.6" y="35">FF</text>
+                  <rect class="ann-data" x="780.9" y="26" width="58.4" height="18" rx="2" /><text class="ann-txt" x="810.1" y="35">EF</text>
+                  <rect class="ann-data" x="840.3" y="26" width="58.4" height="18" rx="2" /><text class="ann-txt" x="869.5" y="35">40</text>
+                  <rect class="ann-data" x="899.7" y="26" width="58.5" height="18" rx="2" /><text class="ann-txt" x="929.0" y="35">18</text>
+                  <!-- CS transfer -->
+                  <rect class="ann-span" x="717.7" y="47" width="245.2" height="18" rx="2" /><text class="ann-txt ann-txt--span" x="840.3" y="56">CS transfer · 4 words</text>
+                  <line class="svg-cursor-a" x1="717.7" y1="0" x2="717.7" y2="70" />
+                  <line class="svg-cursor-b" x1="962.9" y1="0" x2="962.9" y2="70" />
+                </svg>
+              </div>
+
+              <div class="axis-caption">
+                Broken time axis (<code>//</code>) is illustrative for this static sheet so UART, I²C and SPI edges stay legible together; the live scope uses a single linear time axis.
+              </div>
+            </div>
+
+            <!-- Side panel: Decoders + Measure -->
+            <aside class="side" aria-label="Decoders and measurements">
+              <div class="side__section">
+                <div class="panel-head">
+                  <h3>Decoders</h3>
+                  <span class="select-mock select-mock--ui">+ Add decoder</span>
+                </div>
+                <div class="dec-list">
+                  <div class="dec-card dec-card--selected">
+                    <div class="dec-card__head">
+                      <span class="dec-card__title">UART</span>
+                      <span class="dec-card__meta">80 bytes · D0 (CH1)</span>
+                    </div>
+                    <div class="dec-card__summary">115200 baud · 8N1 · LSB first</div>
+                  </div>
+                  <div class="dec-card">
+                    <div class="dec-card__head">
+                      <span class="dec-card__title">I²C</span>
+                      <span class="dec-card__meta">40 bytes · D1/D2</span>
+                    </div>
+                    <div class="dec-card__summary">SCL D1 (CH2) · SDA D2 (CH3)</div>
+                  </div>
+                  <div class="dec-card">
+                    <div class="dec-card__head">
+                      <span class="dec-card__title">SPI</span>
+                      <span class="dec-card__meta">20 words · D3–D6</span>
+                    </div>
+                    <div class="dec-card__summary">Mode 0 · 8-bit · MSB · CS# low</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="side__section">
+                <div class="panel-head">
+                  <h3>Measure</h3>
+                  <span class="panel-head__note">A–B · 33.0 µs</span>
+                </div>
+                <table class="measure-tbl">
+                  <thead>
+                    <tr>
+                      <th>Ch</th>
+                      <th class="num">Freq</th>
+                      <th class="num">Duty</th>
+                      <th class="num">Edges</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><span class="dot dot--d0"></span>D0</td><td class="num">—</td><td class="num">100.0 %</td><td class="num">0</td></tr>
+                    <tr><td><span class="dot dot--d1"></span>D1</td><td class="num">—</td><td class="num">100.0 %</td><td class="num">0</td></tr>
+                    <tr><td><span class="dot dot--d2"></span>D2</td><td class="num">—</td><td class="num">100.0 %</td><td class="num">0</td></tr>
+                    <tr><td><span class="dot dot--d3"></span>D3</td><td class="num">1.000 MHz</td><td class="num">48.5 %</td><td class="num">64</td></tr>
+                    <tr><td><span class="dot dot--d4"></span>D4</td><td class="num">—</td><td class="num">18.2 %</td><td class="num">4</td></tr>
+                    <tr><td><span class="dot dot--d5"></span>D5</td><td class="num">—</td><td class="num">54.5 %</td><td class="num">8</td></tr>
+                    <tr><td><span class="dot dot--d6"></span>D6</td><td class="num">—</td><td class="num">0.0 %</td><td class="num">2</td></tr>
+                    <tr><td><span class="dot dot--d7"></span>D7</td><td class="num">—</td><td class="num">0.0 %</td><td class="num">0</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </aside>
+          </div>
+
+          <!-- Decoded bottom drawer -->
+          <div class="drawer" role="region" aria-label="Decoded data table">
+            <div class="drawer__grip" aria-hidden="true"></div>
+            <div class="drawer__bar">
+              <span class="drawer__title">Decoded</span>
+              <span class="select-mock select-mock--ui">All decoders</span>
+              <span class="btn btn--compact">Errors only</span>
+              <span class="input-mock input-mock--ui drawer__search">Search decoded…</span>
+              <span class="drawer__count">12 of 248</span>
+              <span class="btn btn--compact">CSV</span>
+              <span class="btn btn--compact">Collapse</span>
+            </div>
+            <table class="decoded-tbl">
+              <thead>
+                <tr>
+                  <th class="num">Time</th>
+                  <th class="col-dec">Decoder</th>
+                  <th class="col-field">Field</th>
+                  <th>Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td class="num">0.400 ms</td><td class="col-dec">UART D0</td><td class="col-field">byte</td><td>0x48  'H'</td></tr>
+                <tr><td class="num">0.491 ms</td><td class="col-dec">UART D0</td><td class="col-field">byte</td><td>0x65  'e'</td></tr>
+                <tr><td class="num">0.582 ms</td><td class="col-dec">UART D0</td><td class="col-field">byte</td><td>0x6C  'l'</td></tr>
+                <tr><td class="num">0.673 ms</td><td class="col-dec">UART D0</td><td class="col-field">byte</td><td>0x6C  'l'</td></tr>
+                <tr><td class="num">0.764 ms</td><td class="col-dec">UART D0</td><td class="col-field">byte</td><td>0x6F  'o'</td></tr>
+                <tr><td class="num">3.000 ms</td><td class="col-dec">I²C D1/D2</td><td class="col-field">start</td><td>S</td></tr>
+                <tr><td class="num">3.008 ms</td><td class="col-dec">I²C D1/D2</td><td class="col-field">address</td><td>write to 0x3C <span class="badge-ack">ACK</span></td></tr>
+                <tr><td class="num">3.098 ms</td><td class="col-dec">I²C D1/D2</td><td class="col-field">data</td><td>0x00 <span class="badge-ack">ACK</span></td></tr>
+                <tr><td class="num">3.188 ms</td><td class="col-dec">I²C D1/D2</td><td class="col-field">data</td><td>0xAF <span class="badge-ack">ACK</span></td></tr>
+                <tr><td class="num">3.278 ms</td><td class="col-dec">I²C D1/D2</td><td class="col-field">stop</td><td>P</td></tr>
+                <tr class="is-active"><td class="num">6.500 ms</td><td class="col-dec">SPI D3–D6</td><td class="col-field">word 0</td><td>MOSI 0x9F · MISO 0xFF</td></tr>
+                <tr><td class="num">6.508 ms</td><td class="col-dec">SPI D3–D6</td><td class="col-field">word 1</td><td>MOSI 0x00 · MISO 0xEF</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           2. FIRST RUN — NO DEVICE & NO WEBUSb
+           ================================================================= -->
+      <section class="section" id="first-run">
+        <div class="section__head">
+          <span class="section__num">02</span>
+          <h2>First run — without a device &amp; without WebUSB</h2>
+          <span class="section__sub">No landing-page headline or notes list; demo opens immediately and is labelled synthetic</span>
+        </div>
+
+        <div class="frame-caption">2a. First run (WebUSB available, no analyser permitted yet)</div>
+        <div class="app-frame">
+          <div class="bar">
+            <div class="brand">
+              <span class="brand__mark">webla</span>
+              <span class="brand__tag">logic analyser</span>
+            </div>
+            <div class="bar__group">
+              <span class="btn btn--primary">Connect analyser</span>
+              <span class="select-mock select-mock--ui">Demo: serial buses</span>
+              <span class="btn">Open VCD</span>
+            </div>
+            <div class="bar__group bar__group--right">
+              <span class="btn">Copy link</span>
+              <span class="btn">Save VCD</span>
+            </div>
+          </div>
+          <div class="status-line status-line--synthetic">
+            <span class="synthetic-pill">SYNTHETIC</span>
+            <span class="status-line__text">
+              <span class="status-line__mono">Demo: serial buses (synthetic signals)</span>
+              <span class="status-line__sep">·</span>
+              <span class="status-line__mono">8 MHz</span>
+              <span class="status-line__sep">·</span>
+              <span class="status-line__mono">400,000 samples</span>
+              <span class="status-line__sep">·</span>
+              <span class="status-line__mono">50 ms</span>
+            </span>
+          </div>
+          <div class="scope">
+            <div class="lane lane--d0 lane--compact">
+              <div class="lane__label"><span class="lane__id">D0</span><span class="lane__pill">CH1</span><span class="lane__name">UART TX</span></div>
+              <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                <path class="svg-trace--thin svg-trace--d0" d="M0,6H140V20H150V6H156V20H168V6H174V20H186V6H198V20H204V6H222V20H234V6H246V20H264V6H272V20H284V6H302V20H314V6H330V20H342V6H358V20H370V6H1000" />
+              </svg>
+            </div>
+            <div class="lane lane--d1 lane--compact">
+              <div class="lane__label"><span class="lane__id">D1</span><span class="lane__pill">CH2</span><span class="lane__name">I²C SCL</span></div>
+              <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                <path class="svg-trace--thin svg-trace--d1" d="M0,6H520V20H526V6H532V20H538V6H544V20H550V6H556V20H562V6H568V20H574V6H580V20H586V6H592V20H598V6H604V20H610V6H616V20H622V6H628V20H634V6H1000" />
+              </svg>
+            </div>
+            <div class="lane lane--d2 lane--compact">
+              <div class="lane__label"><span class="lane__id">D2</span><span class="lane__pill">CH3</span><span class="lane__name">I²C SDA</span></div>
+              <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                <path class="svg-trace--thin svg-trace--d2" d="M0,6H516V20H534V6H554V20H584V6H596V20H614V6H626V20H638V6H1000" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="frame-caption">2b. First run with WebUSB missing (Firefox / Safari)</div>
+        <div class="app-frame">
+          <div class="bar">
+            <div class="brand">
+              <span class="brand__mark">webla</span>
+              <span class="brand__tag">logic analyser</span>
+            </div>
+            <div class="bar__group">
+              <span class="btn btn--disabled">Connect analyser</span>
+              <span class="bar__hint">This browser can't reach USB devices. Demos and VCD files still work. Use Chrome or Edge to capture.</span>
+            </div>
+            <div class="bar__group bar__group--sep">
+              <span class="select-mock select-mock--ui">Demo: serial buses</span>
+              <span class="btn">Open VCD</span>
+            </div>
+            <div class="bar__group bar__group--right">
+              <span class="btn">Copy link</span>
+              <span class="btn">Save VCD</span>
+            </div>
+          </div>
+          <div class="status-line status-line--synthetic">
+            <span class="synthetic-pill">SYNTHETIC</span>
+            <span class="status-line__text">
+              <span class="status-line__mono">Demo: serial buses (synthetic signals)</span>
+              <span class="status-line__sep">·</span>
+              <span class="status-line__mono">8 MHz</span>
+              <span class="status-line__sep">·</span>
+              <span class="status-line__mono">400,000 samples</span>
+              <span class="status-line__sep">·</span>
+              <span class="status-line__mono">50 ms</span>
+            </span>
+          </div>
+          <div class="scope">
+            <div class="lane lane--d0 lane--compact">
+              <div class="lane__label"><span class="lane__id">D0</span><span class="lane__pill">CH1</span><span class="lane__name">UART TX</span></div>
+              <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                <path class="svg-trace--thin svg-trace--d0" d="M0,6H140V20H150V6H156V20H168V6H174V20H186V6H198V20H204V6H222V20H234V6H246V20H264V6H272V20H284V6H302V20H314V6H330V20H342V6H358V20H370V6H1000" />
+              </svg>
+            </div>
+            <div class="lane lane--d3 lane--compact">
+              <div class="lane__label"><span class="lane__id">D3</span><span class="lane__pill">CH4</span><span class="lane__name">SPI SCK</span></div>
+              <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                <path class="svg-trace--thin svg-trace--d3" d="M0,20H760V6H768V20H776V6H784V20H792V6H800V20H808V6H816V20H824V6H832V20H840V6H848V20H1000" />
+              </svg>
+            </div>
+            <div class="lane lane--d4 lane--compact">
+              <div class="lane__label"><span class="lane__id">D4</span><span class="lane__pill">CH5</span><span class="lane__name">SPI MOSI</span></div>
+              <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                <path class="svg-trace--thin svg-trace--d4" d="M0,20H758V6H790V20H814V6H846V20H1000" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           3. CAPTURE RUNNING & WAITING FOR TRIGGER
+           ================================================================= -->
+      <section class="section" id="capture-states">
+        <div class="section__head">
+          <span class="section__num">03</span>
+          <h2>Capture running &amp; waiting for trigger</h2>
+          <span class="section__sub">Capture disabled, separate Stop enabled, source and settings locked during acquisition</span>
+        </div>
+
+        <div class="frame-caption">3a. Capturing in progress (37 %)</div>
+        <div class="app-frame">
+          <div class="bar">
+            <div class="brand">
+              <span class="brand__mark">webla</span>
+              <span class="brand__tag">logic analyser</span>
+            </div>
+            <div class="bar__group">
+              <span class="btn btn--disabled">Connect analyser</span>
+              <span class="select-mock select-mock--ui select-mock--disabled">Load demo…</span>
+              <span class="btn btn--disabled">Open VCD</span>
+            </div>
+            <div class="bar__group bar__group--sep">
+              <span class="ctrl-label">Rate <span class="select-mock select-mock--disabled">4 MHz</span></span>
+              <span class="ctrl-label">Samples <span class="select-mock select-mock--disabled">10 M</span></span>
+              <span class="ctrl-span">= 2.50 s</span>
+              <span class="ctrl-label">Trigger <span class="select-mock select-mock--disabled">none</span></span>
+              <span class="btn btn--disabled">Capture</span>
+              <span class="btn btn--stop">Stop</span>
+            </div>
+            <div class="bar__group bar__group--right">
+              <span class="btn btn--disabled">Copy link</span>
+              <span class="btn btn--disabled">Save VCD</span>
+            </div>
+          </div>
+          <div class="status-line status-line--live">
+            <span class="status-line__dot" aria-hidden="true"></span>
+            <span class="status-line__text"><strong>Capturing at 4 MHz… 37 %</strong></span>
+            <span class="progress" aria-hidden="true"><span class="progress__fill progress__fill--37"></span></span>
+            <span class="status-line__mono">3.7 M of 10 M samples · 0.93 s</span>
+          </div>
+          <div class="scope">
+            <div class="lane lane--d0 lane--compact">
+              <div class="lane__label"><span class="lane__id">D0</span><span class="lane__pill">CH1</span><span class="lane__name">UART TX</span></div>
+              <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                <path class="svg-trace--thin svg-trace--d0" d="M0,6H40V20H52V6H64V20H80V6H92V20H110V6H145V20H162V6H176V20H192V6H220V20H240V6H268V20H286V6H315V20H330V6H352V20H370" />
+                <line class="svg-cursor-a" x1="370" y1="0" x2="370" y2="26" />
+                <line class="svg-grid-dash" x1="500" y1="0" x2="500" y2="26" />
+                <line class="svg-grid-dash" x1="750" y1="0" x2="750" y2="26" />
+              </svg>
+            </div>
+            <div class="lane lane--d3 lane--compact">
+              <div class="lane__label"><span class="lane__id">D3</span><span class="lane__pill">CH4</span><span class="lane__name">SPI SCK</span></div>
+              <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                <path class="svg-trace--thin svg-trace--d3" d="M0,20H180V6H188V20H196V6H204V20H212V6H220V20H228V6H236V20H244V6H252V20H370" />
+                <line class="svg-cursor-a" x1="370" y1="0" x2="370" y2="26" />
+                <line class="svg-grid-dash" x1="500" y1="0" x2="500" y2="26" />
+                <line class="svg-grid-dash" x1="750" y1="0" x2="750" y2="26" />
+              </svg>
+            </div>
+            <div class="lane lane--d4 lane--compact">
+              <div class="lane__label"><span class="lane__id">D4</span><span class="lane__pill">CH5</span><span class="lane__name">SPI MOSI</span></div>
+              <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                <path class="svg-trace--thin svg-trace--d4" d="M0,20H178V6H200V20H218V6H244V20H370" />
+                <line class="svg-cursor-a" x1="370" y1="0" x2="370" y2="26" />
+                <line class="svg-grid-dash" x1="500" y1="0" x2="500" y2="26" />
+                <line class="svg-grid-dash" x1="750" y1="0" x2="750" y2="26" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="frame-caption">3b. Waiting for trigger (elapsed time ticking)</div>
+        <div class="app-frame">
+          <div class="bar">
+            <div class="brand">
+              <span class="brand__mark">webla</span>
+              <span class="brand__tag">logic analyser</span>
+            </div>
+            <div class="bar__group">
+              <span class="btn btn--disabled">Connect analyser</span>
+              <span class="select-mock select-mock--ui select-mock--disabled">Load demo…</span>
+              <span class="btn btn--disabled">Open VCD</span>
+            </div>
+            <div class="bar__group bar__group--sep">
+              <span class="ctrl-label">Rate <span class="select-mock select-mock--disabled">4 MHz</span></span>
+              <span class="ctrl-label">Samples <span class="select-mock select-mock--disabled">10 M</span></span>
+              <span class="ctrl-span">= 2.50 s</span>
+              <span class="ctrl-label">Trigger <span class="select-mock select-mock--disabled">D3 · CH4</span> <span class="select-mock select-mock--ui select-mock--disabled">rising</span></span>
+              <span class="btn btn--disabled">Capture</span>
+              <span class="btn btn--stop">Stop</span>
+            </div>
+            <div class="bar__group bar__group--right">
+              <span class="btn btn--disabled">Copy link</span>
+              <span class="btn btn--disabled">Save VCD</span>
+            </div>
+          </div>
+          <div class="status-line status-line--warn">
+            <span class="status-line__text"><strong>Waiting for a rising edge on D3 (CH4)… 4.2 s</strong></span>
+            <span class="status-line__mono">keeping 10 % pre-trigger (1.0 M samples)</span>
+          </div>
+          <div class="scope">
+            <div class="lane lane--d3 lane--compact">
+              <div class="lane__label"><span class="lane__id">D3</span><span class="lane__pill">CH4</span><span class="lane__name">SPI SCK</span></div>
+              <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" aria-hidden="true">
+                <line class="svg-grid-dash" x1="250" y1="0" x2="250" y2="26" />
+                <line class="svg-grid-dash" x1="500" y1="0" x2="500" y2="26" />
+                <line class="svg-grid-dash" x1="750" y1="0" x2="750" y2="26" />
+                <line class="svg-trig-line" x1="100" y1="0" x2="100" y2="26" />
+                <rect class="svg-trig-pill" x="106" y="6" width="96" height="14" rx="2" />
+                <text class="svg-trig-txt" x="154" y="16">▲ D3 rising</text>
+              </svg>
+            </div>
+            <div class="lane lane--d4 lane--compact">
+              <div class="lane__label"><span class="lane__id">D4</span><span class="lane__pill">CH5</span><span class="lane__name">SPI MOSI</span></div>
+              <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" aria-hidden="true">
+                <line class="svg-grid-dash" x1="250" y1="0" x2="250" y2="26" />
+                <line class="svg-grid-dash" x1="500" y1="0" x2="500" y2="26" />
+                <line class="svg-grid-dash" x1="750" y1="0" x2="750" y2="26" />
+                <line class="svg-trig-line" x1="100" y1="0" x2="100" y2="26" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           4. ERROR STATES (exact plan copy)
+           ================================================================= -->
+      <section class="section" id="error-states">
+        <div class="section__head">
+          <span class="section__num">04</span>
+          <h2>Error states</h2>
+          <span class="section__sub">Status line carries one plain cause, a next step, and at most one action button</span>
+        </div>
+
+        <div class="state-stack">
+          <div class="state-card">
+            <div class="state-card__label">Device busy / permission denied</div>
+            <div class="status-line status-line--err">
+              <span class="status-line__kind">Error</span>
+              <span class="status-line__text">The browser could not open the analyser. Close PulseView or sigrok-cli if either is running. On Windows, install the WinUSB driver once with Zadig. On Linux, run <code>tools/linux-setup.sh</code>.</span>
+              <span class="status-line__right"><span class="btn btn--compact">Connect analyser</span></span>
+            </div>
+          </div>
+
+          <div class="state-card">
+            <div class="state-card__label">Firmware file needed</div>
+            <div class="status-line status-line--warn">
+              <span class="status-line__text">The analyser needs <code>fx2lafw-saleae-logic.fw</code> from sigrok-firmware-fx2lafw. Choose the file; it stays in this tab.</span>
+              <span class="status-line__right"><span class="btn btn--primary btn--compact">Choose firmware file</span></span>
+            </div>
+          </div>
+
+          <div class="state-card">
+            <div class="state-card__label">Stopped early on Windows above 6 MHz</div>
+            <div class="status-line status-line--err">
+              <span class="status-line__kind">Error</span>
+              <span class="status-line__text">The analyser stopped sending after 2.2 M samples. On Windows it streams reliably only up to 6 MHz; pick that or lower. <a href="../windows-6mhz-ceiling.md">Why this happens</a></span>
+            </div>
+          </div>
+
+          <div class="state-card">
+            <div class="state-card__label">VCD parse error</div>
+            <div class="status-line status-line--err">
+              <span class="status-line__kind">Error</span>
+              <span class="status-line__text">Could not open <code>trace.vcd</code>: bad timestamp <code>'#12a'</code> (line 40).</span>
+              <span class="status-line__right"><span class="btn btn--compact">Open VCD</span></span>
+            </div>
+          </div>
+
+          <div class="state-card">
+            <div class="state-card__label">Link corrupt</div>
+            <div class="status-line status-line--err">
+              <span class="status-line__kind">Error</span>
+              <span class="status-line__text">This link is damaged (truncated at byte 1,204).</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           5. DECODER SETUP WITH ONE INLINE VALIDATION ERROR
+           ================================================================= -->
+      <section class="section" id="decoder-setup">
+        <div class="section__head">
+          <span class="section__num">05</span>
+          <h2>Decoder setup — one inline validation error</h2>
+          <span class="section__sub">Pickers show D-number, CH pill and channel name; ranges stay visible next to each control</span>
+        </div>
+
+        <div class="setup-grid">
+          <div class="setup-panel">
+            <div class="side__section">
+              <div class="panel-head">
+                <h3>Decoders</h3>
+                <span class="select-mock select-mock--ui">+ Add decoder</span>
+              </div>
+              <div class="dec-list">
+                <div class="dec-card dec-card--selected">
+                  <div class="dec-card__head">
+                    <span class="dec-card__title">UART</span>
+                    <span class="btn btn--compact">Remove</span>
+                  </div>
+                  <div class="dec-card__grid">
+                    <label class="dec-field dec-field--full">
+                      Channel
+                      <span class="select-mock select-mock--ui">D0 · CH1 · UART TX</span>
+                    </label>
+                    <label class="dec-field dec-field--full">
+                      Baud rate (bit/s)
+                      <span class="input-mock input-mock--err" aria-invalid="true">99999999</span>
+                      <span class="dec-field__err">UART baud must be 50–20,000,000.</span>
+                    </label>
+                    <label class="dec-field">
+                      Data bits
+                      <span class="select-mock">8</span>
+                      <span class="dec-field__range">range 5–9</span>
+                    </label>
+                    <label class="dec-field">
+                      Parity
+                      <span class="select-mock select-mock--ui">none</span>
+                      <span class="dec-field__range">none / even / odd</span>
+                    </label>
+                    <label class="dec-field">
+                      Stop bits
+                      <span class="select-mock">1</span>
+                      <span class="dec-field__range">range 1–2</span>
+                    </label>
+                    <label class="dec-field">
+                      Bit order
+                      <span class="select-mock select-mock--ui">LSB first</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="dec-card">
+                  <div class="dec-card__head">
+                    <span class="dec-card__title">I²C</span>
+                    <span class="dec-card__meta">40 bytes</span>
+                  </div>
+                  <div class="dec-card__grid">
+                    <label class="dec-field dec-field--full">
+                      SCL
+                      <span class="select-mock select-mock--ui">D1 · CH2 · I²C SCL</span>
+                    </label>
+                    <label class="dec-field dec-field--full">
+                      SDA
+                      <span class="select-mock select-mock--ui">D2 · CH3 · I²C SDA</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="dec-card">
+                  <div class="dec-card__head">
+                    <span class="dec-card__title">SPI</span>
+                    <span class="dec-card__meta">20 words</span>
+                  </div>
+                  <div class="dec-card__summary">
+                    CLK D3 (CH4) · MOSI D4 (CH5) · MISO D5 (CH6) · CS# D6 (CH7) · Mode 0 · 8-bit <span class="nowrap">(1–32)</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setup-notes">
+            <strong>Validation behaviour (ticket U10, checked again in core C2):</strong>
+            <ul>
+              <li>Invalid numeric values keep the last valid decode on screen instead of blanking the lane.</li>
+              <li>Out-of-range fields mark the input border in <code>--err</code> and place one sentence right beneath it with the accepted range.</li>
+              <li>Channel pickers repeat <code>D# · CH# · name</code> so wiring mistakes match the analyser's silkscreen.</li>
+              <li>Selecting the same channel twice in a multi-wire decoder (for example I²C SCL and SDA) flags that field inline before calling the core.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           6. KEYBOARD SHORTCUTS SHEET
+           ================================================================= -->
+      <section class="section" id="shortcuts">
+        <div class="section__head">
+          <span class="section__num">06</span>
+          <h2>Keyboard shortcuts sheet</h2>
+          <span class="section__sub">Opened with <code>?</code> as a native <code>&lt;dialog&gt;</code>; shown flat here without scripts</span>
+        </div>
+
+        <div class="dialog-stage">
+          <div class="dialog-sheet" role="dialog" aria-labelledby="shortcuts-title">
+            <div class="dialog-sheet__head">
+              <h3 id="shortcuts-title">Keyboard shortcuts</h3>
+              <span class="btn btn--compact">Close (Esc)</span>
+            </div>
+            <div class="dialog-sheet__body">
+              <div class="shortcut-group">
+                <h4>View &amp; zoom</h4>
+                <table class="shortcut-tbl">
+                  <tbody>
+                    <tr><td><kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd></td><td>Pan view left / right</td></tr>
+                    <tr><td><kbd class="kbd">Shift</kbd> + <kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd></td><td>Pan one full screen</td></tr>
+                    <tr><td><kbd class="kbd">+</kbd> <kbd class="kbd">-</kbd></td><td>Zoom in / out around centre</td></tr>
+                    <tr><td><kbd class="kbd">0</kbd></td><td>Fit whole capture in view</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="shortcut-group">
+                <h4>Jump &amp; cursors</h4>
+                <table class="shortcut-tbl">
+                  <tbody>
+                    <tr><td><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd></td><td>Select previous / next lane</td></tr>
+                    <tr><td><kbd class="kbd">[</kbd> <kbd class="kbd">]</kbd></td><td>Previous / next edge on lane</td></tr>
+                    <tr><td><kbd class="kbd">,</kbd> <kbd class="kbd">.</kbd></td><td>Previous / next annotation</td></tr>
+                    <tr><td><kbd class="kbd">a</kbd> <kbd class="kbd">b</kbd></td><td>Place cursor A / B at centre</td></tr>
+                    <tr><td><kbd class="kbd">Enter</kbd></td><td>Jump to focused decoded row</td></tr>
+                    <tr><td><kbd class="kbd">Esc</kbd></td><td>Clear cursors or close sheet</td></tr>
+                    <tr><td><kbd class="kbd">?</kbd></td><td>Open this shortcuts sheet</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="dialog-sheet__foot">
+              Shortcuts work when the waveform area has focus and never steal keys from text inputs or selects.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           7. TABLET (~800 PX) AND PHONE (~400 PX)
+           ================================================================= -->
+      <section class="section" id="responsive">
+        <div class="section__head">
+          <span class="section__num">07</span>
+          <h2>Tablet (~800 px) and phone (~400 px)</h2>
+          <span class="section__sub">Bar wraps into two rows, touch targets ≥ 40 px, side panel stacks below waveforms, D-number + CH pill remain visible</span>
+        </div>
+
+        <div class="responsive-stage">
+          <!-- Tablet 800 px frame -->
+          <div class="device-wrap">
+            <div class="frame-caption">Tablet viewport — 800 px</div>
+            <div class="device-tablet">
+              <div class="bar">
+                <div class="brand">
+                  <span class="brand__mark">webla</span>
+                </div>
+                <div class="bar__group">
+                  <span class="btn">Connect</span>
+                  <span class="select-mock select-mock--ui">Demo: serial buses</span>
+                  <span class="btn">Open VCD</span>
+                </div>
+                <div class="bar__group bar__group--right">
+                  <span class="btn">Copy link</span>
+                  <span class="btn">Save VCD</span>
+                </div>
+                <div class="bar__group bar__group--sep">
+                  <span class="ctrl-label">Rate <span class="select-mock">6 MHz</span></span>
+                  <span class="ctrl-label">Samples <span class="select-mock">10 M</span></span>
+                  <span class="ctrl-label">Trig <span class="select-mock">D3 · CH4</span></span>
+                  <span class="btn btn--primary">Capture</span>
+                  <span class="btn btn--disabled">Stop</span>
+                </div>
+              </div>
+              <div class="status-line">
+                <span class="status-line__mono">Demo: serial buses · 8 MHz · 400,000 samples · 50 ms</span>
+              </div>
+              <div class="workspace">
+                <div class="scope">
+                  <div class="overview-row">
+                    <div class="overview-row__label"><span>Overview</span><span class="overview-row__span">50 ms</span></div>
+                    <svg class="overview-svg" viewBox="0 0 1000 28" preserveAspectRatio="none" aria-hidden="true">
+                      <rect class="svg-overview-bar-d0" x="8" y="4" width="33" height="4" />
+                      <rect class="svg-overview-bar-d1" x="60" y="10" width="14" height="4" />
+                      <rect class="svg-overview-bar-d3" x="130" y="16" width="4" height="4" />
+                      <rect class="svg-overview-bar-d0" x="208" y="4" width="36" height="4" />
+                      <rect class="svg-overview-bar-d0" x="408" y="4" width="32" height="4" />
+                      <rect class="svg-overview-bar-d0" x="608" y="4" width="28" height="4" />
+                      <rect class="svg-overview-bar-d0" x="808" y="4" width="12" height="4" />
+                      <rect class="svg-overview-win" x="7" y="1" width="128" height="26" />
+                    </svg>
+                  </div>
+                  <div class="cursor-bar">
+                    <span class="cursor-item"><span class="cursor-tag">A</span> 6.500 ms</span>
+                    <span class="cursor-item"><span class="cursor-tag">B</span> 6.533 ms</span>
+                    <span class="cursor-item"><span class="cursor-muted">Δt</span> 33.0 µs</span>
+                    <span class="cursor-item"><span class="cursor-muted">D3:</span> 64 edges</span>
+                    <span class="cursor-bar__right">
+                      <span class="ab-toggle" aria-label="Tap places cursor A or B"><span class="is-active">A</span><span>B</span></span>
+                    </span>
+                  </div>
+                  <div class="lane lane--d0 lane--compact">
+                    <div class="lane__label"><span class="lane__id">D0</span><span class="lane__pill">CH1</span><span class="lane__name">UART TX</span></div>
+                    <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="svg-trace--thin svg-trace--d0" d="M0,6H12V20H40V6H56V20H82V6H104V20H126V6H148V20H184V6H226V20H252V6H282V20H320V6H1000" />
+                      <line class="svg-cursor-a" x1="718" y1="0" x2="718" y2="26" />
+                      <line class="svg-cursor-b" x1="963" y1="0" x2="963" y2="26" />
+                    </svg>
+                  </div>
+                  <div class="lane lane--d3 lane--compact">
+                    <div class="lane__label"><span class="lane__id">D3</span><span class="lane__pill">CH4</span><span class="lane__name">SPI SCK</span></div>
+                    <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="svg-trace--thin svg-trace--d3" d="M0,20H725V6H733V20H741V6H749V20H757V6H765V20H773V6H781V20H789V6H797V20H805V6H813V20H821V6H829V20H837V6H845V20H853V6H861V20H869V6H877V20H885V6H893V20H901V6H909V20H917V6H925V20H933V6H941V20H949V6H957V20H1000" />
+                      <line class="svg-cursor-a" x1="718" y1="0" x2="718" y2="26" />
+                      <line class="svg-cursor-b" x1="963" y1="0" x2="963" y2="26" />
+                    </svg>
+                  </div>
+                  <div class="lane lane--d4 lane--compact">
+                    <div class="lane__label"><span class="lane__id">D4</span><span class="lane__pill">CH5</span><span class="lane__name">SPI MOSI</span></div>
+                    <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="svg-trace--thin svg-trace--d4" d="M0,20H721V6H729V20H744V6H781V20H1000" />
+                      <line class="svg-cursor-a" x1="718" y1="0" x2="718" y2="26" />
+                      <line class="svg-cursor-b" x1="963" y1="0" x2="963" y2="26" />
+                    </svg>
+                  </div>
+                  <div class="lane lane--d5 lane--compact">
+                    <div class="lane__label"><span class="lane__id">D5</span><span class="lane__pill">CH6</span><span class="lane__name">SPI MISO</span></div>
+                    <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="svg-trace--thin svg-trace--d5" d="M0,20H721V6H803V20H811V6H840V20H848V6H855V20H922V6H937V20H1000" />
+                      <line class="svg-cursor-a" x1="718" y1="0" x2="718" y2="26" />
+                      <line class="svg-cursor-b" x1="963" y1="0" x2="963" y2="26" />
+                    </svg>
+                  </div>
+                </div>
+                <div class="side">
+                  <div class="side__section">
+                    <div class="panel-head"><h3>Decoders</h3><span class="panel-head__note">3 active</span></div>
+                    <div class="dec-list">
+                      <div class="dec-card dec-card--selected"><div class="dec-card__head"><span class="dec-card__title">UART</span><span class="dec-card__meta">D0 (CH1)</span></div><div class="dec-card__summary">115200 8N1</div></div>
+                      <div class="dec-card"><div class="dec-card__head"><span class="dec-card__title">I²C</span><span class="dec-card__meta">D1/D2</span></div><div class="dec-card__summary">SCL · SDA</div></div>
+                    </div>
+                  </div>
+                  <div class="side__section">
+                    <div class="panel-head"><h3>Measure</h3><span class="panel-head__note">A–B</span></div>
+                    <table class="measure-tbl">
+                      <thead><tr><th>Ch</th><th class="num">Freq</th><th class="num">Edges</th></tr></thead>
+                      <tbody>
+                        <tr><td><span class="dot dot--d3"></span>D3</td><td class="num">1.000 MHz</td><td class="num">64</td></tr>
+                        <tr><td><span class="dot dot--d4"></span>D4</td><td class="num">—</td><td class="num">4</td></tr>
+                        <tr><td><span class="dot dot--d5"></span>D5</td><td class="num">—</td><td class="num">8</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+              <div class="drawer">
+                <div class="drawer__bar">
+                  <span class="drawer__title">Decoded</span>
+                  <span class="select-mock select-mock--ui">All</span>
+                  <span class="drawer__count">12 of 248</span>
+                  <span class="btn btn--compact">CSV</span>
+                </div>
+                <table class="decoded-tbl">
+                  <tbody>
+                    <tr><td class="num">0.400 ms</td><td class="col-dec">UART D0</td><td class="col-field">byte</td><td>0x48 'H'</td></tr>
+                    <tr class="is-active"><td class="num">6.500 ms</td><td class="col-dec">SPI D3–D6</td><td class="col-field">word 0</td><td>MOSI 0x9F · MISO 0xFF</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Phone 400 px frame -->
+          <div class="device-wrap">
+            <div class="frame-caption">Phone viewport — 400 px</div>
+            <div class="device-phone">
+              <div class="bar">
+                <div class="brand">
+                  <span class="brand__mark">webla</span>
+                </div>
+                <div class="bar__group">
+                  <span class="btn">Connect</span>
+                  <span class="select-mock select-mock--ui">Demo…</span>
+                  <span class="btn">VCD</span>
+                </div>
+                <div class="bar__group bar__group--sep">
+                  <span class="select-mock">6 MHz</span>
+                  <span class="select-mock">10 M</span>
+                  <span class="btn btn--primary">Capture</span>
+                  <span class="btn btn--disabled">Stop</span>
+                </div>
+              </div>
+              <div class="status-line">
+                <span class="status-line__mono">Demo: serial buses · 8 MHz · 50 ms</span>
+              </div>
+              <div class="workspace">
+                <div class="scope">
+                  <div class="cursor-bar">
+                    <span class="cursor-item"><span class="cursor-tag">A</span> 6.500 ms</span>
+                    <span class="cursor-item"><span class="cursor-tag">B</span> 6.533 ms</span>
+                    <span class="cursor-item"><span class="cursor-muted">Δt</span> 33.0 µs</span>
+                    <span class="cursor-bar__right">
+                      <span class="ab-toggle" aria-label="Tap places cursor A or B"><span class="is-active">A</span><span>B</span></span>
+                      <span>pinch zoom · drag pan</span>
+                    </span>
+                  </div>
+                  <div class="lane lane--d0 lane--compact">
+                    <div class="lane__label"><span class="lane__id">D0</span><span class="lane__pill">CH1</span><span class="lane__name">UART TX</span></div>
+                    <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="svg-trace--thin svg-trace--d0" d="M0,6H20V20H60V6H90V20H140V6H190V20H240V6H310V20H370V6H1000" />
+                    </svg>
+                  </div>
+                  <div class="lane lane--d3 lane--compact">
+                    <div class="lane__label"><span class="lane__id">D3</span><span class="lane__pill">CH4</span><span class="lane__name">SPI SCK</span></div>
+                    <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="svg-trace--thin svg-trace--d3" d="M0,20H640V6H655V20H670V6H685V20H700V6H715V20H730V6H745V20H760V6H775V20H790V6H805V20H820V6H835V20H1000" />
+                    </svg>
+                  </div>
+                  <div class="lane lane--d4 lane--compact">
+                    <div class="lane__label"><span class="lane__id">D4</span><span class="lane__pill">CH5</span><span class="lane__name">SPI MOSI</span></div>
+                    <svg class="wave-svg wave-svg--compact" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="svg-trace--thin svg-trace--d4" d="M0,20H635V6H685V20H725V6H790V20H1000" />
+                    </svg>
+                  </div>
+                  <div class="scroll-cue">D-number + CH pill pinned on every lane</div>
+                </div>
+                <div class="side">
+                  <div class="side__section">
+                    <div class="panel-head"><h3>Decoders</h3><span class="panel-head__note">3 active</span></div>
+                    <div class="dec-card dec-card--selected"><div class="dec-card__head"><span class="dec-card__title">UART</span><span class="dec-card__meta">D0 · CH1</span></div><div class="dec-card__summary">115200 8N1</div></div>
+                  </div>
+                </div>
+              </div>
+              <div class="drawer">
+                <div class="drawer__bar">
+                  <span class="drawer__title">Decoded</span>
+                  <span class="drawer__count">12 of 248</span>
+                  <span class="btn btn--compact">CSV</span>
+                  <span class="input-mock input-mock--ui drawer__search">Search decoded…</span>
+                </div>
+                <div class="decoded-scroll">
+                  <table class="decoded-tbl">
+                    <tbody>
+                      <tr class="is-active"><td class="num">6.500 ms</td><td class="col-dec">SPI</td><td>9F / FF</td></tr>
+                      <tr><td class="num">6.508 ms</td><td class="col-dec">SPI</td><td>00 / EF</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           8. ORANGE AND YELLOW WIRE-COLOUR FIX
+           ================================================================= -->
+      <section class="section" id="wire-colours">
+        <div class="section__head">
+          <span class="section__num">08</span>
+          <h2>Wire-colour contrast fix — orange &amp; yellow (target ≥ 3:1)</h2>
+          <span class="section__sub">Compared against lane background (<code>#fbfcfb</code>) and page/decoder background (<code>#e8ecea</code>)</span>
+        </div>
+
+        <div class="contrast-scroll">
+          <table class="contrast-tbl">
+            <thead>
+              <tr>
+                <th>Wire</th>
+                <th>Variant</th>
+                <th>On lane background (<code>#fbfcfb</code>)</th>
+                <th>On page background (<code>#e8ecea</code>)</th>
+                <th>WCAG 1.4.11</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- D3 Orange -->
+              <tr>
+                <td rowspan="3"><strong>D3 · CH4</strong><br /><span class="mono-muted">orange</span></td>
+                <td><span class="chip chip--d3-old"></span>Current <code>#e07a1f</code></td>
+                <td>
+                  <div class="swatch-box swatch-box--raised">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d3-old" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">2.93:1</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="swatch-box swatch-box--paper">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d3-old" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">2.53:1</span>
+                  </div>
+                </td>
+                <td><span class="verdict verdict--fail">FAIL</span></td>
+              </tr>
+              <tr>
+                <td><span class="chip chip--d3-new"></span>Option A · Darker <code>#c26210</code> <em>(shown in 01)</em></td>
+                <td>
+                  <div class="swatch-box swatch-box--raised">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d3" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">4.04:1</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="swatch-box swatch-box--paper">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d3" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">3.49:1</span>
+                  </div>
+                </td>
+                <td><span class="verdict verdict--pass">PASS</span></td>
+              </tr>
+              <tr>
+                <td><span class="chip chip--d3-out"></span>Option B · <code>#e07a1f</code> + 1 px <code>#8f4700</code> outline</td>
+                <td>
+                  <div class="swatch-box swatch-box--raised">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true">
+                      <path class="svg-trace svg-trace--d3-outline" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" />
+                      <path class="svg-trace svg-trace--d3-inner" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" />
+                    </svg>
+                    <span class="ratio">6.65:1</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="swatch-box swatch-box--paper">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true">
+                      <path class="svg-trace svg-trace--d3-outline" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" />
+                      <path class="svg-trace svg-trace--d3-inner" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" />
+                    </svg>
+                    <span class="ratio">5.74:1</span>
+                  </div>
+                </td>
+                <td><span class="verdict verdict--pass">PASS</span></td>
+              </tr>
+
+              <!-- D4 Yellow -->
+              <tr>
+                <td rowspan="3"><strong>D4 · CH5</strong><br /><span class="mono-muted">yellow</span></td>
+                <td><span class="chip chip--d4-old"></span>Current <code>#c9a400</code></td>
+                <td>
+                  <div class="swatch-box swatch-box--raised">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d4-old" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">2.32:1</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="swatch-box swatch-box--paper">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d4-old" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">2.00:1</span>
+                  </div>
+                </td>
+                <td><span class="verdict verdict--fail">FAIL</span></td>
+              </tr>
+              <tr>
+                <td><span class="chip chip--d4-new"></span>Option A · Darker <code>#947600</code> <em>(shown in 01)</em></td>
+                <td>
+                  <div class="swatch-box swatch-box--raised">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d4" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">4.21:1</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="swatch-box swatch-box--paper">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d4" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">3.63:1</span>
+                  </div>
+                </td>
+                <td><span class="verdict verdict--pass">PASS</span></td>
+              </tr>
+              <tr>
+                <td><span class="chip chip--d4-out"></span>Option B · <code>#c9a400</code> + 1 px <code>#6e5700</code> outline</td>
+                <td>
+                  <div class="swatch-box swatch-box--raised">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true">
+                      <path class="svg-trace svg-trace--d4-outline" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" />
+                      <path class="svg-trace svg-trace--d4-inner" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" />
+                    </svg>
+                    <span class="ratio">6.75:1</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="swatch-box swatch-box--paper">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true">
+                      <path class="svg-trace svg-trace--d4-outline" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" />
+                      <path class="svg-trace svg-trace--d4-inner" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" />
+                    </svg>
+                    <span class="ratio">5.82:1</span>
+                  </div>
+                </td>
+                <td><span class="verdict verdict--pass">PASS</span></td>
+              </tr>
+
+              <!-- D5 Green reference -->
+              <tr>
+                <td rowspan="2"><strong>D5 · CH6</strong><br /><span class="mono-muted">green (ref)</span></td>
+                <td><span class="chip chip--d5-cur"></span>Current <code>#2f9a55</code></td>
+                <td>
+                  <div class="swatch-box swatch-box--raised">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d5" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">3.48:1</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="swatch-box swatch-box--paper">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d5" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">3.00:1</span>
+                  </div>
+                </td>
+                <td><span class="verdict verdict--edge">EDGE</span></td>
+              </tr>
+              <tr>
+                <td><span class="chip chip--d5-alt"></span>Optional bump <code>#278448</code></td>
+                <td>
+                  <div class="swatch-box swatch-box--raised">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d5-alt" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">4.56:1</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="swatch-box swatch-box--paper">
+                    <svg class="swatch-svg" viewBox="0 0 112 26" aria-hidden="true"><path class="svg-trace--thick svg-trace--d5-alt" d="M2,20H18V6H34V20H46V6H58V20H78V6H94V20H110" /></svg>
+                    <span class="ratio">3.93:1</span>
+                  </div>
+                </td>
+                <td><span class="verdict verdict--pass">PASS</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="frame-caption">Full 8-wire resistor-colour sequence with Option A applied (contrast on <code>#fbfcfb</code>)</div>
+        <div class="wire-strip">
+          <div class="wire-strip__cell"><div class="wire-strip__bar wire-strip__bar--d0"></div><strong>D0 · CH1</strong><span>#1b1b1b</span><span>16.75:1</span></div>
+          <div class="wire-strip__cell"><div class="wire-strip__bar wire-strip__bar--d1"></div><strong>D1 · CH2</strong><span>#8a5a2e</span><span>5.70:1</span></div>
+          <div class="wire-strip__cell"><div class="wire-strip__bar wire-strip__bar--d2"></div><strong>D2 · CH3</strong><span>#d33a2c</span><span>4.63:1</span></div>
+          <div class="wire-strip__cell"><div class="wire-strip__bar wire-strip__bar--d3"></div><strong>D3 · CH4</strong><span>#c26210</span><span>4.04:1</span></div>
+          <div class="wire-strip__cell"><div class="wire-strip__bar wire-strip__bar--d4"></div><strong>D4 · CH5</strong><span>#947600</span><span>4.21:1</span></div>
+          <div class="wire-strip__cell"><div class="wire-strip__bar wire-strip__bar--d5"></div><strong>D5 · CH6</strong><span>#2f9a55</span><span>3.48:1</span></div>
+          <div class="wire-strip__cell"><div class="wire-strip__bar wire-strip__bar--d6"></div><strong>D6 · CH7</strong><span>#2d6bd8</span><span>4.85:1</span></div>
+          <div class="wire-strip__cell"><div class="wire-strip__bar wire-strip__bar--d7"></div><strong>D7 · CH8</strong><span>#8b55d6</span><span>4.67:1</span></div>
+        </div>
+
+        <p class="spec-note">
+          <strong>Decision for owner:</strong>
+          Option A (darker shade: <code>#c26210</code> and <code>#947600</code>) keeps single-stroke canvas rendering sharp on dense clock bursts and 1× displays.
+          Option B (1 px dark outline) keeps the brighter inner hue at the cost of a thicker composite stroke.
+          All ratios were computed with the WCAG 2.1 relative-luminance formula.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>
