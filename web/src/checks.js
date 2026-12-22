@@ -19,6 +19,14 @@ export const LIMITS = {
   canBitrate: [10e3, 1e6],
   samplePoint: [0.5, 0.9],
   samples: [1, 128 * 1024 * 1024],
+  vcdBytes: 64 * 1024 * 1024, // VCD file size, checked before the file is read
+  linkChars: 2 * 1024 * 1024, // share link fragment, as text
+  makeLinkChars: 1_500_000, // longest link webla itself will make
+  linkInflated: 16 * 1024 * 1024, // inflated share payload, enforced while inflating
+  metaBytes: 16 * 1024, // share link metadata JSON
+  names: 8, // channel names in a link
+  nameChars: 64,
+  sourceChars: 60,
 };
 
 const CH = [0, LIMITS.channels - 1];
@@ -110,6 +118,48 @@ export function checkDecoder(type, cfg) {
   if (!check) throw new RangeError(`unknown decoder "${String(type).slice(0, 32)}"`);
   if (cfg === null || typeof cfg !== 'object') throw new RangeError('decoder settings are missing');
   return check({ ...DECODERS[type].defaults, ...cfg });
+}
+
+/**
+ * Validates the metadata of a share link (already parsed from JSON). Names and
+ * source that break the limits throw; decoders that are unknown or out of range
+ * are dropped and counted; a bad view is left out.
+ * @returns {{names: string[], source: string, decoders: {type: string, cfg: object}[], view: {start: number, spp: number} | null, dropped: number}}
+ */
+export function checkShareMeta(meta) {
+  if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) throw new Error('the link\'s settings are not valid');
+
+  const n = meta.n ?? [];
+  if (!Array.isArray(n) || n.length > LIMITS.names) throw new RangeError(`the link has more than ${LIMITS.names} channel names`);
+  const names = n.map((s) => {
+    if (typeof s !== 'string' || s.length > LIMITS.nameChars) throw new RangeError(`channel names must be text of at most ${LIMITS.nameChars} characters`);
+    return s;
+  });
+  while (names.length < LIMITS.names) names.push('');
+
+  const source = meta.s ?? 'capture';
+  if (typeof source !== 'string' || source.length > LIMITS.sourceChars) throw new RangeError(`the capture's source must be text of at most ${LIMITS.sourceChars} characters`);
+
+  let dropped = 0;
+  const decoders = [];
+  const d = meta.d ?? [];
+  if (!Array.isArray(d)) throw new Error('the link\'s decoder list is not valid');
+  for (const entry of d) {
+    const [type, cfg] = Array.isArray(entry) ? entry : [];
+    try {
+      if (typeof type !== 'string' || !Object.hasOwn(DECODERS, type)) throw new RangeError('unknown decoder');
+      decoders.push({ type, cfg: checkDecoder(type, cfg) });
+    } catch {
+      dropped++;
+    }
+  }
+
+  let view = null;
+  if (Array.isArray(meta.v) && meta.v.length === 2) {
+    const [start, spp] = meta.v;
+    if (Number.isFinite(start) && Number.isFinite(spp) && spp > 0) view = { start, spp };
+  }
+  return { names, source, decoders, view, dropped };
 }
 
 /** @param {{samplerate: number, samples: number, pre: number}} s */

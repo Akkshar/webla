@@ -4,9 +4,9 @@
 // views, so every access goes through a fresh `mem` view. usize results
 // come back as signed i32 and are fixed with `>>> 0`.
 
-import { checkDecoder } from './checks.js';
+import { LIMITS, checkDecoder, checkShareMeta } from './checks.js';
 
-export { LIMITS, DECODERS, checkDecoder, checkCaptureSettings } from './checks.js';
+export { LIMITS, DECODERS, checkDecoder, checkCaptureSettings, checkShareMeta } from './checks.js';
 
 export async function loadCore(url = new URL('../core.wasm', import.meta.url)) {
   const res = await fetch(url);
@@ -82,6 +82,114 @@ export class Core {
     if (!c) throw new Error(text);
     return { capture: new Capture(this, c), names: text ? text.split('\n') : [] };
   }
+
+  /**
+   * The checked way to open a VCD file the user picked. The size is judged from
+   * `file.size` before a byte is read; the core checks again while parsing.
+   * @param {Blob | File} file
+   */
+  async importVcdFile(file) {
+    if (file.size > LIMITS.vcdBytes) {
+      throw new RangeError(`${file.name ?? 'The file'} is ${mb(file.size)}; webla opens VCD files up to ${mb(LIMITS.vcdBytes)}.`);
+    }
+    return this.importVcd(new Uint8Array(await file.arrayBuffer()));
+  }
+
+  /**
+   * The checked way to open a share link. Returns null when `hash` has no `c=`.
+   * @param {string} hash location.hash, with or without the leading #
+   */
+  async readShareLink(hash) {
+    const p = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+    const c = p.get('c');
+    if (!c) return null;
+    const m = p.get('m');
+    if (c.length > LIMITS.linkChars) throw new RangeError(`This link is ${mb(c.length)} of text; webla opens links up to ${mb(LIMITS.linkChars)}.`);
+
+    // Settings first: they are cheap, and a bad one must not leave a capture to free.
+    let meta = {};
+    if (m) {
+      if (m.length > Math.ceil((LIMITS.metaBytes * 4) / 3) + 4) throw new RangeError('The link\'s settings are too large.');
+      const bytes = unb64url(m);
+      try {
+        meta = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      } catch {
+        throw new Error('The link\'s settings are damaged.');
+      }
+    }
+    const { names, source, decoders, view, dropped } = checkShareMeta(meta);
+
+    let raw;
+    try {
+      raw = await inflate(unb64url(c), LIMITS.linkInflated);
+    } catch (e) {
+      if (e instanceof RangeError) throw e;
+      throw new Error('This link is damaged or cut short.');
+    }
+    return { capture: this.shareDecode(raw), names, source, decoders, view, dropped };
+  }
+
+  /**
+   * Encodes a capture and the page state as a share link.
+   * @param {Capture} capture
+   * @param {{names: string[], source: string, decoders: {type: string, cfg: object}[], view: {start: number, spp: number}}} state
+   * @param {string} base the page's URL without a fragment
+   * @throws {RangeError} when the link would be too long
+   */
+  async makeShareLink(capture, { names, source, decoders, view }, base) {
+    const packed = await pipe(capture.shareBytes(Math.max(1, names.length)), new CompressionStream('deflate-raw'));
+    const meta = { n: names, s: source, d: decoders.map((d) => [d.type, d.cfg]), v: [Math.round(view.start), view.spp] };
+    const m = b64url(new TextEncoder().encode(JSON.stringify(meta)));
+    const url = `${base}#c=${b64url(packed)}&m=${m}`;
+    if (url.length > LIMITS.makeLinkChars) {
+      throw new RangeError(`This capture needs a ${Math.round(url.length / 1024)} KB link, too long to share. Use Save VCD instead, or share a shorter capture.`);
+    }
+    return url;
+  }
+}
+
+const mb = (n) => `${n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0) + ' MB'}`;
+
+async function pipe(bytes, stream) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+}
+
+/** Inflates raw deflate in chunks and stops reading once the output passes `max`. */
+async function inflate(bytes, max) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > max) {
+      await reader.cancel();
+      throw new RangeError(`This link expands to more than ${mb(max)}, which is more than webla opens.`);
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let o = 0;
+  for (const ch of chunks) {
+    out.set(ch, o);
+    o += ch.length;
+  }
+  return out;
+}
+
+function b64url(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function unb64url(str) {
+  if (!/^[A-Za-z0-9_-]*$/.test(str) || str.length % 4 === 1) {
+    throw new Error('This link is damaged: it is not valid base64.');
+  }
+  const b = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(b, (ch) => ch.charCodeAt(0));
 }
 
 /** Struct-of-arrays view of a decoder result, copied out of WASM memory. */
