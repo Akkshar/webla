@@ -52,6 +52,19 @@ test('a fragment over the text cap is rejected', async () => {
   await assert.rejects(core.readShareLink(`#c=${'A'.repeat(LIMITS.linkChars + 1)}`), RangeError);
 });
 
+test('a fragment over the text cap is rejected even when c= is small and valid', async () => {
+  const link = await validLink();
+  await assert.rejects(core.readShareLink(`${link}&x=${'A'.repeat(LIMITS.linkChars)}`), (e) => e instanceof RangeError && /of text/.test(e.message));
+  await assert.rejects(core.readShareLink(`#c=bogus&x=${'A'.repeat(LIMITS.linkChars)}`), RangeError);
+});
+
+test('settings of exactly metaBytes + 1 are rejected', async () => {
+  const c = new URLSearchParams((await validLink()).slice(1)).get('c');
+  // 16385 spaces encode to fewer chars than the text cap, so only the byte check catches them.
+  const raw = Buffer.alloc(LIMITS.metaBytes + 1, 0x20);
+  await assert.rejects(core.readShareLink(`#c=${c}&m=${b64url(raw)}`), /too large/);
+});
+
 test('corrupt base64, truncated and garbage deflate', async () => {
   await assert.rejects(core.readShareLink('#c=!!!not base64!!!'), /damaged/);
   await assert.rejects(core.readShareLink('#c=A'), /damaged/);
@@ -68,6 +81,7 @@ test('settings: oversize, not JSON, bad names and source', async () => {
   await assert.rejects(core.readShareLink(`#c=${c}&m=${metaParam(big)}`), /too large/);
   await assert.rejects(core.readShareLink(`#c=${c}&m=${b64url(Buffer.from('{nope'))}`), /settings are damaged/);
   await assert.rejects(core.readShareLink(`#c=${c}&m=${metaParam([1])}`), /not valid/);
+  await assert.rejects(core.readShareLink(`#c=${c}&m=${metaParam({ n: 'abc' })}`), /channel names are not valid/);
   await assert.rejects(core.readShareLink(`#c=${c}&m=${metaParam({ n: Array(9).fill('x') })}`), RangeError);
   await assert.rejects(core.readShareLink(`#c=${c}&m=${metaParam({ n: ['x'.repeat(65)] })}`), RangeError);
   await assert.rejects(core.readShareLink(`#c=${c}&m=${metaParam({ n: [5] })}`), RangeError);
@@ -112,7 +126,7 @@ test('a link without settings still opens', async () => {
 test('a VCD Blob over the size limit is rejected without being read', async () => {
   let read = false;
   const file = { name: 'trace.vcd', size: LIMITS.vcdBytes + 1, arrayBuffer: () => { read = true; return new ArrayBuffer(0); } };
-  await assert.rejects(core.importVcdFile(file), (e) => e instanceof RangeError && /trace\.vcd is 64\.\d MB|trace\.vcd is 64 MB/.test(e.message));
+  await assert.rejects(core.importVcdFile(file), (e) => e instanceof RangeError && e.message === 'trace.vcd is 64.1 MB; webla opens VCD files up to 64 MB.');
   assert.equal(read, false);
   await assert.rejects(core.importVcdFile(new Blob([new Uint8Array(1)])), Error); // not VCD, but it is read
 });

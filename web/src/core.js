@@ -100,17 +100,19 @@ export class Core {
    * @param {string} hash location.hash, with or without the leading #
    */
   async readShareLink(hash) {
-    const p = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+    const frag = hash.startsWith('#') ? hash.slice(1) : hash;
+    if (frag.length > LIMITS.linkChars) throw new RangeError(`This link is ${mb(frag.length)} of text; webla opens links up to ${mb(LIMITS.linkChars)}.`);
+    const p = new URLSearchParams(frag);
     const c = p.get('c');
     if (!c) return null;
     const m = p.get('m');
-    if (c.length > LIMITS.linkChars) throw new RangeError(`This link is ${mb(c.length)} of text; webla opens links up to ${mb(LIMITS.linkChars)}.`);
 
     // Settings first: they are cheap, and a bad one must not leave a capture to free.
     let meta = {};
     if (m) {
       if (m.length > Math.ceil((LIMITS.metaBytes * 4) / 3) + 4) throw new RangeError('The link\'s settings are too large.');
       const bytes = unb64url(m);
+      if (bytes.length > LIMITS.metaBytes) throw new RangeError('The link\'s settings are too large.');
       try {
         meta = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       } catch {
@@ -148,7 +150,8 @@ export class Core {
   }
 }
 
-const mb = (n) => `${n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0) + ' MB'}`;
+// Sizes for messages. Rounded up to 0.1 MB so a size just over a limit never reads as equal to it.
+const mb = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.ceil(n / 1024))} KB` : `${+(Math.ceil((n / 1024 / 1024) * 10) / 10).toFixed(1)} MB`);
 
 async function pipe(bytes, stream) {
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());

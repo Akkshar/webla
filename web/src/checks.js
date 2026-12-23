@@ -130,7 +130,8 @@ export function checkShareMeta(meta) {
   if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) throw new Error('the link\'s settings are not valid');
 
   const n = meta.n ?? [];
-  if (!Array.isArray(n) || n.length > LIMITS.names) throw new RangeError(`the link has more than ${LIMITS.names} channel names`);
+  if (!Array.isArray(n)) throw new Error('the link\'s channel names are not valid');
+  if (n.length > LIMITS.names) throw new RangeError(`the link has more than ${LIMITS.names} channel names`);
   const names = n.map((s) => {
     if (typeof s !== 'string' || s.length > LIMITS.nameChars) throw new RangeError(`channel names must be text of at most ${LIMITS.nameChars} characters`);
     return s;
