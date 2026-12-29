@@ -404,14 +404,21 @@ function renderMeasure() {
   const { start, end, cursors } = scope.range;
   note.textContent = `${cursors ? 'between cursors A and B' : 'visible range'} · ${fmtTime((end - start) / cap.samplerate, 3)}`;
   const head = document.createElement('tr');
-  head.innerHTML = '<th>Ch</th><th>Frequency</th><th>Duty</th><th>Edges</th>';
+  for (const label of ['Ch', 'Frequency', 'Duty', 'Edges']) {
+    const th = document.createElement('th');
+    th.textContent = label;
+    head.append(th);
+  }
   table.append(head);
   for (const ch of state.channels) {
     const m = cap.measure(ch.index, start, end);
     const tr = document.createElement('tr');
     tr.className = 'measure__main';
     const name = document.createElement('td');
-    name.innerHTML = `<i class="dot" style="background:${WIRES[ch.index]}"></i>D${ch.index}`;
+    const dot = document.createElement('i');
+    dot.className = 'dot';
+    dot.style.background = WIRES[ch.index];
+    name.append(dot, `D${ch.index}`);
     name.title = ch.name || `CH${ch.index + 1}`;
     const cells = [
       m.freq > 0 ? fmtRate(m.freq) : '–',
@@ -768,7 +775,11 @@ function wire() {
   } else {
     connectBtn.disabled = true;
     connectBtn.title = 'This browser has no WebUSB. Use Chrome or Edge.';
-    $('#notes').insertAdjacentHTML('afterbegin', '<li><b>This browser can’t reach USB devices.</b> The demo and VCD files still work.</li>');
+    const note = document.createElement('li');
+    const strong = document.createElement('b');
+    strong.textContent = 'This browser can’t reach USB devices.';
+    note.append(strong, ' The demo and VCD files still work.');
+    $('#notes').prepend(note);
   }
 
   const sc = $('#scope');
@@ -808,7 +819,10 @@ async function main() {
         location.reload();
       }
     });
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    const swUrl = window.trustedTypes
+      ? window.trustedTypes.createPolicy('webla', { createScriptURL: () => 'sw.js' }).createScriptURL('sw.js')
+      : 'sw.js';
+    navigator.serviceWorker.register(swUrl).catch(() => {});
   }
   try {
     state.core = await loadCore();
