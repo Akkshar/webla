@@ -153,13 +153,20 @@ export class Scope {
       const lane = document.createElement('div');
       lane.className = 'lane lane--wire';
       lane.style.setProperty('--wire', WIRES[ch.index]);
-      lane.innerHTML = `
-        <div class="lane__label" title="${WIRE_NAMES[ch.index]} wire">
-          <span class="lane__id">D${ch.index}</span>
-          <span class="lane__pin">CH${ch.index + 1}</span>
-          <span class="lane__name"></span>
-        </div>`;
-      lane.querySelector('.lane__name').textContent = ch.name ?? '';
+      const label = document.createElement('div');
+      label.className = 'lane__label';
+      label.title = `${WIRE_NAMES[ch.index]} wire`;
+      const id = document.createElement('span');
+      id.className = 'lane__id';
+      id.textContent = `D${ch.index}`;
+      const pin = document.createElement('span');
+      pin.className = 'lane__pin';
+      pin.textContent = `CH${ch.index + 1}`;
+      const name = document.createElement('span');
+      name.className = 'lane__name';
+      name.textContent = ch.name ?? '';
+      label.append(id, pin, name);
+      lane.append(label);
       const canvas = document.createElement('canvas');
       lane.append(canvas);
       this.lanesEl.append(lane);
