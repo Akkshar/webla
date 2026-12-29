@@ -89,6 +89,19 @@ node tools/serve.mjs       # http://localhost:5181/  (add ?demo to open the demo
 Needs Rust with the `wasm32-unknown-unknown` target and Node 18+.
 `cargo test --release --manifest-path core/Cargo.toml` runs the core tests.
 
+### Previewing a PR
+
+CI builds the page for every pull request and keeps it for 14 days. To try
+a PR without Rust:
+
+```sh
+node tools/preview.mjs 27   # http://localhost:5182/  (add ?demo)
+```
+
+It needs the [GitHub CLI](https://cli.github.com/) (`gh`), signed in. It
+downloads the artifact of the latest successful CI run for the PR's head
+commit into a temporary folder and prints the commit it serves.
+
 ## Using an analyser
 
 1. Windows: install the WinUSB driver for the analyser once with
@@ -127,5 +140,6 @@ web/             the page
   src/fx2lafw.js WebUSB driver
   src/scope.js   canvas waveform view
   src/app.js     UI wiring
-tools/serve.mjs  zero-dependency dev server
+tools/serve.mjs  zero-dependency dev server (shared code: tools/server.mjs)
+tools/preview.mjs  serve a PR's CI build (see Previewing a PR)
 ```
