@@ -93,14 +93,32 @@ button,
 }
 
 button:hover:not(:disabled),
-.button:hover {
+.button:hover:not(.is-disabled) {
   background: #fff;
   border-color: #b3bdb8;
 }
 
-button:disabled {
+button:disabled,
+select:disabled,
+input:disabled,
+.button.is-disabled {
   color: var(--ink-3);
   cursor: not-allowed;
+}
+
+.button.is-disabled {
+  pointer-events: none;
+}
+
+button.stop:not(:disabled) {
+  border-color: var(--err);
+  color: var(--err);
+  font-weight: 600;
+}
+
+button.stop:hover:not(:disabled) {
+  background: #fdf2f2;
+  border-color: #a82b25;
 }
 
 button.primary {

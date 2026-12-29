@@ -1,6 +1,6 @@
-import { loadCore } from './core.js';
+import { loadCore, checkCaptureSettings } from './core.js';
 import { Scope, fmtRate, fmtTime } from './scope.js';
-import { Fx2Lafw, RATES } from './fx2lafw.js';
+import { Fx2Lafw, RATES, parseFirmware } from './fx2lafw.js';
 import { KINDS, MAIN, ROWS, UART_DATA, WS_LED, rgbOf } from './kinds.js';
 import { Trigger } from './trigger.js';
 import { WIRES } from './scope.js';
@@ -44,6 +44,9 @@ const state = {
   source: '',
   device: null,
   abort: null,
+  stoppedByUser: false,
+  unplugged: false,
+  pendingHash: null,
   firmware: null,
   decoders: [],
   selected: null,
@@ -70,6 +73,36 @@ function status(text, { error = false, action } = {}) {
   }
 }
 
+function fmtSamples(n) {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(/\.0$/, '')} M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')} k`;
+  return n.toLocaleString();
+}
+
+function setCapturing(active) {
+  $('#run').disabled = active;
+  $('#stop').disabled = !active;
+  $('#connect').disabled = active || !Fx2Lafw.supported();
+  $('#demo').disabled = active;
+  for (const b of document.querySelectorAll('[data-demo]')) b.disabled = active;
+  $('#open').disabled = active;
+  const openLabel = $('label[for="open"]');
+  openLabel.classList.toggle('is-disabled', active);
+  openLabel.setAttribute('aria-disabled', String(active));
+  $('#share').disabled = active || !state.capture;
+  $('#export').disabled = active || !state.capture;
+  $('#rate').disabled = active;
+  $('#depth').disabled = active;
+  $('#trig').disabled = active;
+  $('#edge').disabled = active || $('#trig').value === 'none';
+  $('#add').disabled = active;
+  for (const el of document.querySelectorAll(
+    '#decoders .dec__remove, #decoders .dec__fields button, #decoders .dec__fields input, #decoders .dec__fields select',
+  )) {
+    el.disabled = active;
+  }
+}
+
 function describe() {
   const c = state.capture;
   return `${state.source} · ${fmtRate(c.samplerate)} · ${c.length.toLocaleString()} samples · ${fmtTime(c.duration)}`;
@@ -83,14 +116,15 @@ function showCapture(capture, names, source) {
   state.source = source;
   state.channels = names.map((name, index) => ({ index, name }));
   $('#empty').hidden = true;
-  $('#export').disabled = false;
-  $('#share').disabled = false;
+  $('#export').disabled = Boolean(state.abort);
+  $('#share').disabled = Boolean(state.abort);
   scope.setCapture(capture, state.channels);
   redecodeAll();
   status(describe());
 }
 
 function loadDemo(which = 'buses') {
+  if (state.abort) return;
   const d = DEMOS[which] ?? DEMOS.buses;
   state.decoders = [];
   showCapture(d.load(state.core), d.names, d.source);
@@ -100,8 +134,10 @@ function loadDemo(which = 'buses') {
 }
 
 async function openFile(file) {
+  if (state.abort) return;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
+    if (state.abort) return;
     const { capture, names } = state.core.importVcd(bytes);
     showCapture(capture, names.slice(0, 8), file.name);
   } catch (e) {
@@ -110,7 +146,7 @@ async function openFile(file) {
 }
 
 function saveVcd() {
-  if (!state.capture) return;
+  if (state.abort || !state.capture) return;
   const text = state.capture.exportVcd(Math.max(1, state.channels.length));
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
   const a = document.createElement('a');
@@ -134,6 +170,7 @@ const DEFAULTS = {
 const NAMES = { uart: 'UART', i2c: 'I²C', spi: 'SPI', onewire: '1-Wire', ws2812: 'WS2812', can: 'CAN' };
 
 function addDecoder(type, overrides = {}, decode = true) {
+  if (state.abort) return null;
   const dec = { id: state.nextId++, type, cfg: { ...DEFAULTS[type], ...overrides }, anns: null, ms: 0 };
   state.decoders.push(dec);
   state.selected = dec.id;
@@ -237,12 +274,15 @@ function renderDecoderCards() {
     if (dec.anns) {
       meta.textContent = `${countMain(dec).toLocaleString()} ${MAIN[dec.type].unit} · ${dec.ms.toFixed(1)} ms`;
     }
+    const locked = Boolean(state.abort);
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'dec__remove';
     remove.textContent = 'Remove';
+    remove.disabled = locked;
     remove.setAttribute('aria-label', `Remove ${NAMES[dec.type]} decoder`);
     remove.addEventListener('click', () => {
+      if (state.abort) return;
       state.decoders = state.decoders.filter((d) => d !== dec);
       if (state.selected === dec.id) state.selected = state.decoders[0]?.id ?? null;
       refresh();
@@ -252,7 +292,9 @@ function renderDecoderCards() {
     const fields = document.createElement('div');
     fields.className = 'dec__fields';
     const bind = (ctrl, key, parse = Number) => {
+      ctrl.disabled = locked;
       ctrl.addEventListener('change', () => {
+        if (state.abort) return;
         dec.cfg[key] = parse(ctrl.type === 'checkbox' ? ctrl.checked : ctrl.value);
         runDecoder(dec);
         refresh();
@@ -272,9 +314,10 @@ function renderDecoderCards() {
       const guess = document.createElement('button');
       guess.type = 'button';
       guess.textContent = 'Guess';
+      guess.disabled = locked;
       guess.title = 'Estimate the baud rate from the shortest pulses';
       guess.addEventListener('click', () => {
-        if (!state.capture) return;
+        if (state.abort || !state.capture) return;
         const b = state.capture.guessBaud(c.ch);
         if (!b) {
           status(`Not enough edges on D${c.ch} to guess a baud rate.`, { error: true });
@@ -474,7 +517,7 @@ function unb64url(str) {
 }
 
 async function copyLink() {
-  if (!state.capture) return;
+  if (state.abort || !state.capture) return;
   const raw = state.capture.shareBytes(Math.max(1, state.channels.length));
   const packed = await pipe(raw, new CompressionStream('deflate-raw'));
   const meta = {
@@ -500,11 +543,19 @@ async function copyLink() {
 }
 
 async function openLink() {
+  if (state.abort) {
+    state.pendingHash = location.hash;
+    return false;
+  }
   const p = new URLSearchParams(location.hash.slice(1));
   const c = p.get('c');
   if (!c) return false;
   try {
     const raw = await pipe(unb64url(c), new DecompressionStream('deflate-raw'));
+    if (state.abort) {
+      state.pendingHash = location.hash;
+      return false;
+    }
     const cap = state.core.shareDecode(raw);
     const meta = p.get('m') ? JSON.parse(new TextDecoder().decode(unb64url(p.get('m')))) : {};
     const names = Array.isArray(meta.n) ? meta.n.slice(0, 8).map(String) : Array(8).fill('');
@@ -513,7 +564,7 @@ async function openLink() {
       if (DEFAULTS[type] && cfg && typeof cfg === 'object') addDecoder(type, cfg, false);
     }
     state.selected = state.decoders[0]?.id ?? null;
-    showCapture(cap, names, `Shared: ${String(meta.s ?? 'capture').slice(0, 60)}`);
+    showCapture(cap, names, `from a link: ${String(meta.s ?? 'capture').slice(0, 60)}`);
     if (Array.isArray(meta.v) && meta.v.length === 2 && meta.v.every(Number.isFinite)) {
       scope.spp = Math.max(1 / 80, meta.v[1]);
       scope.start = meta.v[0];
@@ -524,6 +575,14 @@ async function openLink() {
     status(`Could not open the shared capture: ${e.message ?? e}`, { error: true });
     return false;
   }
+}
+
+function onHashChange() {
+  if (state.abort) {
+    state.pendingHash = location.hash;
+    return;
+  }
+  openLink();
 }
 
 // ---- hardware -----------------------------------------------------------
@@ -546,26 +605,30 @@ async function firmwareFor(dev) {
   return null;
 }
 
+function pickFirmware() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.fw,.ihx';
+  input.addEventListener('change', async () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    try {
+      state.firmware = parseFirmware(f.name, new Uint8Array(await f.arrayBuffer()));
+    } catch (e) {
+      status(e.message, { error: true, action: { label: 'Choose firmware file', run: pickFirmware } });
+      return;
+    }
+    const known = await Fx2Lafw.known();
+    const again = known.find((d) => !d.hasFirmware) ?? known[0];
+    if (again) prepare(again);
+    else status('Press Connect analyser again.');
+  });
+  input.click();
+}
+
 function askForFirmware(dev) {
   status(`The analyser needs ${dev.firmwareName} from sigrok-firmware-fx2lafw.`, {
-    action: {
-      label: 'Choose firmware file',
-      run: () => {
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = '.fw';
-        input.addEventListener('change', async () => {
-          const f = input.files?.[0];
-          if (!f) return;
-          state.firmware = new Uint8Array(await f.arrayBuffer());
-          const known = await Fx2Lafw.known();
-          const again = known.find((d) => !d.hasFirmware) ?? known[0];
-          if (again) prepare(again);
-          else status('Press Connect analyser again.');
-        });
-        input.click();
-      },
-    },
+    action: { label: 'Choose firmware file', run: pickFirmware },
   });
 }
 
@@ -594,6 +657,7 @@ async function prepare(dev) {
 }
 
 async function connect() {
+  if (state.abort) return;
   try {
     const known = (await Fx2Lafw.known()).find((d) => d.hasFirmware);
     await prepare(known ?? (await Fx2Lafw.request()));
@@ -609,15 +673,32 @@ function updateSpan() {
   $('#span').textContent = fmtTime(n / sr, 3);
 }
 
+function stopCapture() {
+  if (!state.abort) return;
+  state.stoppedByUser = true;
+  $('#stop').disabled = true;
+  state.abort.abort();
+}
+
 async function captureNow() {
-  const run = $('#run');
-  if (state.abort) {
-    state.abort.abort();
+  if (state.abort) return;
+  const dev = state.device;
+  if (!dev || !state.core) return;
+  const trigCh = $('#trig').value;
+  const edge = $('#edge').value;
+  const rawPre = trigCh === 'none' ? 0 : Math.round(Number($('#depth').value) * PRE_TRIGGER);
+  let settings;
+  try {
+    settings = checkCaptureSettings({
+      samplerate: Number($('#rate').value),
+      samples: Number($('#depth').value),
+      pre: rawPre,
+    });
+  } catch (e) {
+    status(e.message, { error: true });
     return;
   }
-  const dev = state.device;
-  const sr = Number($('#rate').value);
-  const n = Number($('#depth').value);
+  const { samplerate: sr, samples: n, pre } = settings;
   let cap;
   try {
     cap = state.core.newCapture(sr, n);
@@ -625,19 +706,33 @@ async function captureNow() {
     status('Not enough memory for that many samples. Pick a shorter capture.', { error: true });
     return;
   }
-  const trigCh = $('#trig').value;
-  const edge = $('#edge').value;
-  const trigger =
-    trigCh === 'none' ? null : new Trigger({ ch: Number(trigCh), edge, pre: Math.round(n * PRE_TRIGGER) });
-  const waitText = trigger && `Waiting for ${edge === 'either' ? 'an edge' : `a ${edge} edge`} on D${trigCh} (CH${Number(trigCh) + 1})…`;
+  const trigger = trigCh === 'none' ? null : new Trigger({ ch: Number(trigCh), edge, pre });
+  const edgePhrase = edge === 'either' ? 'an edge' : `a ${edge} edge`;
+  const t0 = performance.now();
+  const waitText = () =>
+    `Waiting for ${edgePhrase} on D${trigCh} (CH${Number(trigCh) + 1})… ${((performance.now() - t0) / 1000).toFixed(1)} s`;
+
   state.abort = new AbortController();
-  run.textContent = 'Stop';
-  run.classList.remove('primary');
-  status(trigger ? waitText : `Capturing at ${fmtRate(sr)}…`);
+  state.stoppedByUser = false;
+  state.unplugged = false;
+  setCapturing(true);
+  status(trigger ? waitText() : `Capturing at ${fmtRate(sr)}…`);
+
+  let waitTimer = 0;
+  if (trigger) {
+    waitTimer = setInterval(() => {
+      if (!state.abort || trigger.fired) {
+        clearInterval(waitTimer);
+        waitTimer = 0;
+        return;
+      }
+      status(waitText());
+    }, 200);
+  }
+
   let shown = false;
   let kept = 0;
   let triggerAt = -1;
-  const t0 = performance.now();
 
   // Append up to the requested length; stop the stream once it is full.
   const keep = (bytes) => {
@@ -668,6 +763,10 @@ async function captureNow() {
         if (trigger && !trigger.fired) {
           const hit = trigger.feed(chunk);
           if (!hit) return;
+          if (waitTimer) {
+            clearInterval(waitTimer);
+            waitTimer = 0;
+          }
           triggerAt = hit.pre.length;
           status(`Triggered after ${((performance.now() - t0) / 1000).toFixed(1)} s; capturing…`);
           keep(hit.pre);
@@ -682,7 +781,25 @@ async function captureNow() {
     });
     if (trigger && !trigger.fired) {
       cap.free();
-      status(`Stopped. No ${edge === 'either' ? 'edge' : `${edge} edge`} on D${trigCh} in ${fmtTime(trigger.waited / sr, 3)} of signal.`);
+      const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+      const what = edge === 'either' ? 'edge' : `${edge} edge`;
+      const inSignal = trigger.waited > 0 ? ` in ${fmtTime(trigger.waited / sr, 3)} of signal` : ' before any samples arrived';
+      status(`Stopped after ${elapsed} s. No ${what} on D${trigCh}${inSignal}.`);
+      return;
+    }
+    if (state.stoppedByUser && kept < n) {
+      if (!shown) {
+        cap.free();
+        status(`Stopped after ${seconds.toFixed(1)} s (0 of ${fmtSamples(n)} samples).`);
+        return;
+      }
+      showCapture(cap, Array(8).fill(''), 'Partial capture');
+      status(`Stopped after ${seconds.toFixed(1)} s (${fmtSamples(kept)} of ${fmtSamples(n)} samples).`);
+      return;
+    }
+    if (!shown) {
+      cap.free();
+      status('The analyser stopped before sending any samples.', { error: true });
       return;
     }
     state.source = trigger ? 'Triggered capture' : 'Capture';
@@ -699,21 +816,40 @@ async function captureNow() {
       status(`${describe()} · stopped early`);
     }
   } catch (e) {
+    const wasUnplugged = state.unplugged || /disconnect|unplug|no such device/i.test(String(e?.message ?? e));
     if (e.received && shown) {
       showCapture(cap, Array(8).fill(''), 'Partial capture');
-      const advice =
-        IS_WINDOWS && sr > WINDOWS_MAX_RATE
-          ? `On Windows this analyser streams reliably only up to ${fmtRate(WINDOWS_MAX_RATE)}; pick that or lower.`
-          : 'Try a lower sample rate, a USB port on the computer itself rather than a hub, or another cable.';
-      status(`${e.message} Showing what arrived. ${advice}`, { error: true });
+      if (wasUnplugged) {
+        status(`The analyser was unplugged after ${fmtSamples(kept || e.received)} samples. Showing what arrived.`, { error: true });
+      } else {
+        const advice =
+          IS_WINDOWS && sr > WINDOWS_MAX_RATE
+            ? `On Windows this analyser streams reliably only up to ${fmtRate(WINDOWS_MAX_RATE)}; pick that or lower.`
+            : 'Try a lower sample rate, a USB port on the computer itself rather than a hub, or another cable.';
+        status(`${e.message} Showing what arrived. ${advice}`, { error: true });
+      }
     } else {
       if (!shown) cap.free();
-      status(usbHelp(e), { error: true });
+      if (wasUnplugged) {
+        status('The analyser was unplugged before any samples arrived.', { error: true });
+      } else {
+        status(usbHelp(e), { error: true });
+      }
     }
   } finally {
+    if (waitTimer) clearInterval(waitTimer);
     state.abort = null;
-    run.textContent = 'Capture';
-    run.classList.add('primary');
+    state.stoppedByUser = false;
+    state.unplugged = false;
+    setCapturing(false);
+    if (!state.device) $('#acquire').hidden = true;
+    if (state.pendingHash !== null) {
+      const pending = state.pendingHash;
+      state.pendingHash = null;
+      if (location.hash === pending && new URLSearchParams(location.hash.slice(1)).get('c')) {
+        openLink();
+      }
+    }
   }
 }
 
@@ -722,21 +858,25 @@ async function captureNow() {
 function wire() {
   const demo = $('#demo');
   demo.addEventListener('change', () => {
-    if (demo.value) loadDemo(demo.value);
+    if (!state.abort && demo.value) loadDemo(demo.value);
     demo.value = '';
   });
-  for (const b of document.querySelectorAll('[data-demo]')) b.addEventListener('click', () => loadDemo(b.dataset.demo));
+  for (const b of document.querySelectorAll('[data-demo]')) {
+    b.addEventListener('click', () => {
+      if (!state.abort) loadDemo(b.dataset.demo);
+    });
+  }
   $('#share').addEventListener('click', copyLink);
-  window.addEventListener('hashchange', openLink);
+  window.addEventListener('hashchange', onHashChange);
   $('#open').addEventListener('change', (e) => {
     const f = e.target.files?.[0];
-    if (f) openFile(f);
+    if (!state.abort && f) openFile(f);
     e.target.value = '';
   });
   $('#export').addEventListener('click', saveVcd);
   const add = $('#add');
   add.addEventListener('change', () => {
-    if (add.value) addDecoder(add.value);
+    if (!state.abort && add.value) addDecoder(add.value);
     add.value = '';
   });
 
@@ -754,12 +894,13 @@ function wire() {
   trig.append(new Option('none', 'none'));
   for (let i = 0; i < 8; i++) trig.append(new Option(`D${i} · CH${i + 1}`, String(i)));
   trig.addEventListener('change', () => {
-    $('#edge').disabled = trig.value === 'none';
+    $('#edge').disabled = Boolean(state.abort) || trig.value === 'none';
   });
   rate.addEventListener('change', updateSpan);
   depth.addEventListener('change', updateSpan);
   updateSpan();
   $('#run').addEventListener('click', captureNow);
+  $('#stop').addEventListener('click', stopCapture);
 
   const connectBtn = $('#connect');
   if (Fx2Lafw.supported()) {
@@ -767,9 +908,13 @@ function wire() {
     navigator.usb.addEventListener('disconnect', (e) => {
       if (state.device?.dev === e.device) {
         state.device = null;
-        $('#acquire').hidden = true;
         connectBtn.textContent = 'Connect analyser';
-        status('Analyser unplugged.');
+        if (state.abort) {
+          state.unplugged = true;
+        } else {
+          $('#acquire').hidden = true;
+          status('Analyser unplugged.');
+        }
       }
     });
   } else {
