@@ -1,4 +1,4 @@
-import { loadCore, checkCaptureSettings } from './core.js';
+import { loadCore, DECODERS, checkDecoder, checkCaptureSettings } from './core.js';
 import { Scope, fmtRate, fmtTime } from './scope.js';
 import { Fx2Lafw, RATES, parseFirmware } from './fx2lafw.js';
 import { KINDS, MAIN, ROWS, UART_DATA, WS_LED, rgbOf } from './kinds.js';
@@ -134,14 +134,17 @@ function loadDemo(which = 'buses') {
 }
 
 async function openFile(file) {
-  if (state.abort) return;
+  if (state.abort || !state.core) return;
   try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (state.abort) return;
-    const { capture, names } = state.core.importVcd(bytes);
+    const { capture, names } = await state.core.importVcdFile(file);
+    if (state.abort) {
+      capture.free();
+      return;
+    }
     showCapture(capture, names.slice(0, 8), file.name);
   } catch (e) {
-    status(`Could not open ${file.name}: ${e.message}`, { error: true });
+    const msg = e instanceof RangeError ? e.message : `Could not open ${file.name}: ${e.message ?? e}`;
+    status(msg, { error: true });
   }
 }
 
@@ -158,20 +161,16 @@ function saveVcd() {
 
 // ---- decoders -----------------------------------------------------------
 
-const DEFAULTS = {
-  uart: { ch: 0, baud: 115200, dataBits: 8, parity: 0, stopBits: 1, invert: false },
-  i2c: { scl: 0, sda: 1 },
-  spi: { clk: 0, mosi: 1, miso: 2, cs: 3, mode: 0, msbFirst: true, bits: 8 },
-  onewire: { ch: 0 },
-  ws2812: { ch: 0 },
-  can: { ch: 0, bitrate: 500e3, samplePoint: 0.75, invert: false },
-};
-
-const NAMES = { uart: 'UART', i2c: 'I²C', spi: 'SPI', onewire: '1-Wire', ws2812: 'WS2812', can: 'CAN' };
-
 function addDecoder(type, overrides = {}, decode = true) {
   if (state.abort) return null;
-  const dec = { id: state.nextId++, type, cfg: { ...DEFAULTS[type], ...overrides }, anns: null, ms: 0 };
+  let cfg;
+  try {
+    cfg = checkDecoder(type, overrides);
+  } catch (e) {
+    status(e.message, { error: true });
+    return null;
+  }
+  const dec = { id: state.nextId++, type, cfg, anns: null, ms: 0 };
   state.decoders.push(dec);
   state.selected = dec.id;
   if (decode) {
@@ -197,17 +196,31 @@ function runDecoder(dec) {
     dec.anns = null;
     return;
   }
+  let cfg;
+  try {
+    cfg = checkDecoder(dec.type, dec.cfg);
+  } catch (e) {
+    dec.anns = null;
+    status(e.message, { error: true });
+    return;
+  }
+  dec.cfg = cfg;
   const t0 = performance.now();
   const run = {
-    uart: () => cap.decodeUart(dec.cfg),
-    i2c: () => cap.decodeI2c(dec.cfg),
-    spi: () => cap.decodeSpi(dec.cfg),
-    onewire: () => cap.decodeOnewire(dec.cfg),
-    ws2812: () => cap.decodeWs2812(dec.cfg),
-    can: () => cap.decodeCan(dec.cfg),
+    uart: () => cap.decodeUart(cfg),
+    i2c: () => cap.decodeI2c(cfg),
+    spi: () => cap.decodeSpi(cfg),
+    onewire: () => cap.decodeOnewire(cfg),
+    ws2812: () => cap.decodeWs2812(cfg),
+    can: () => cap.decodeCan(cfg),
   };
-  dec.anns = run[dec.type]();
-  dec.ms = performance.now() - t0;
+  try {
+    dec.anns = run[dec.type]();
+    dec.ms = performance.now() - t0;
+  } catch (e) {
+    dec.anns = null;
+    status(e.message, { error: true });
+  }
 }
 
 function redecodeAll() {
@@ -261,7 +274,7 @@ function renderDecoderCards() {
     const title = document.createElement('button');
     title.type = 'button';
     title.className = 'dec__title';
-    title.textContent = NAMES[dec.type];
+    title.textContent = DECODERS[dec.type].name;
     title.setAttribute('aria-pressed', String(dec.id === state.selected));
     title.title = 'Show this decoder’s results';
     title.addEventListener('click', () => {
@@ -280,7 +293,7 @@ function renderDecoderCards() {
     remove.className = 'dec__remove';
     remove.textContent = 'Remove';
     remove.disabled = locked;
-    remove.setAttribute('aria-label', `Remove ${NAMES[dec.type]} decoder`);
+    remove.setAttribute('aria-label', `Remove ${DECODERS[dec.type].name} decoder`);
     remove.addEventListener('click', () => {
       if (state.abort) return;
       state.decoders = state.decoders.filter((d) => d !== dec);
@@ -295,7 +308,15 @@ function renderDecoderCards() {
       ctrl.disabled = locked;
       ctrl.addEventListener('change', () => {
         if (state.abort) return;
-        dec.cfg[key] = parse(ctrl.type === 'checkbox' ? ctrl.checked : ctrl.value);
+        const raw = parse(ctrl.type === 'checkbox' ? ctrl.checked : ctrl.value);
+        try {
+          dec.cfg = checkDecoder(dec.type, { ...dec.cfg, [key]: raw });
+        } catch (e) {
+          status(e.message, { error: true });
+          const cur = dec.cfg[key];
+          ctrl.value = typeof cur === 'boolean' ? (cur ? '1' : '0') : String(cur);
+          return;
+        }
         runDecoder(dec);
         refresh();
       });
@@ -323,7 +344,12 @@ function renderDecoderCards() {
           status(`Not enough edges on D${c.ch} to guess a baud rate.`, { error: true });
           return;
         }
-        c.baud = b;
+        try {
+          dec.cfg = checkDecoder('uart', { ...dec.cfg, baud: b });
+        } catch (e) {
+          status(e.message, { error: true });
+          return;
+        }
         runDecoder(dec);
         refresh();
       });
@@ -380,7 +406,7 @@ function renderResults() {
   if (!dec?.anns || !state.capture) return;
   const a = dec.anns;
   const sr = state.capture.samplerate;
-  note.textContent = `${NAMES[dec.type]} · ${a.length.toLocaleString()} items`;
+  note.textContent = `${DECODERS[dec.type].name} · ${a.length.toLocaleString()} items`;
 
   if (dec.type === 'uart') {
     let text = '';
@@ -499,40 +525,25 @@ scope.onChange = () => {
 // The capture travels in the URL fragment (after #), which browsers never
 // send to a server: change list -> deflate -> base64url.
 
-const MAX_LINK = 1_500_000;
-
-async function pipe(bytes, stream) {
-  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
-}
-
-function b64url(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function unb64url(str) {
-  const b = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(b, (c) => c.charCodeAt(0));
-}
-
 async function copyLink() {
   if (state.abort || !state.capture) return;
-  const raw = state.capture.shareBytes(Math.max(1, state.channels.length));
-  const packed = await pipe(raw, new CompressionStream('deflate-raw'));
-  const meta = {
-    n: state.channels.map((c) => c.name),
-    s: state.source,
-    d: state.decoders.map((d) => [d.type, d.cfg]),
-    v: [Math.round(scope.start), scope.spp],
-  };
-  const c = b64url(packed);
-  const m = b64url(new TextEncoder().encode(JSON.stringify(meta)));
-  const url = `${location.origin}${location.pathname}#c=${c}&m=${m}`;
-  if (url.length > MAX_LINK) {
-    status(`This capture needs a ${Math.round(url.length / 1024)} KB link, too long to share. Use Save VCD instead, or share a shorter capture.`, { error: true });
+  let url;
+  try {
+    url = await state.core.makeShareLink(
+      state.capture,
+      {
+        names: state.channels.map((c) => c.name),
+        source: state.source,
+        decoders: state.decoders.map((d) => ({ type: d.type, cfg: d.cfg })),
+        view: { start: scope.start, spp: scope.spp },
+      },
+      `${location.origin}${location.pathname}`,
+    );
+  } catch (e) {
+    status(e.message ?? String(e), { error: true });
     return;
   }
+  if (state.abort) return;
   try {
     await navigator.clipboard.writeText(url);
     status(`Link copied (${(url.length / 1024).toFixed(1)} KB). It holds the whole capture, the decoders and the view; nothing is uploaded.`);
@@ -547,32 +558,31 @@ async function openLink() {
     state.pendingHash = location.hash;
     return false;
   }
-  const p = new URLSearchParams(location.hash.slice(1));
-  const c = p.get('c');
-  if (!c) return false;
   try {
-    const raw = await pipe(unb64url(c), new DecompressionStream('deflate-raw'));
+    const link = await state.core.readShareLink(location.hash);
+    if (!link) return false;
     if (state.abort) {
+      link.capture.free();
       state.pendingHash = location.hash;
       return false;
     }
-    const cap = state.core.shareDecode(raw);
-    const meta = p.get('m') ? JSON.parse(new TextDecoder().decode(unb64url(p.get('m')))) : {};
-    const names = Array.isArray(meta.n) ? meta.n.slice(0, 8).map(String) : Array(8).fill('');
     state.decoders = [];
-    for (const [type, cfg] of Array.isArray(meta.d) ? meta.d : []) {
-      if (DEFAULTS[type] && cfg && typeof cfg === 'object') addDecoder(type, cfg, false);
-    }
+    for (const { type, cfg } of link.decoders) addDecoder(type, cfg, false);
     state.selected = state.decoders[0]?.id ?? null;
-    showCapture(cap, names, `from a link: ${String(meta.s ?? 'capture').slice(0, 60)}`);
-    if (Array.isArray(meta.v) && meta.v.length === 2 && meta.v.every(Number.isFinite)) {
-      scope.spp = Math.max(1 / 80, meta.v[1]);
-      scope.start = meta.v[0];
+    showCapture(link.capture, link.names, `from a link: ${link.source}`);
+    if (link.view) {
+      scope.spp = Math.max(1 / 80, link.view.spp);
+      scope.start = link.view.start;
       scope.draw();
+    }
+    if (link.dropped > 0) {
+      const word = link.dropped === 1 ? 'decoder' : 'decoders';
+      status(`${describe()} · ${link.dropped} invalid ${word} dropped.`, { error: true });
     }
     return true;
   } catch (e) {
-    status(`Could not open the shared capture: ${e.message ?? e}`, { error: true });
+    const msg = e?.message ?? String(e);
+    status(/^(this|the) link\b/i.test(msg) ? msg : `Could not open the shared capture: ${msg}`, { error: true });
     return false;
   }
 }
@@ -846,9 +856,7 @@ async function captureNow() {
     if (state.pendingHash !== null) {
       const pending = state.pendingHash;
       state.pendingHash = null;
-      if (location.hash === pending && new URLSearchParams(location.hash.slice(1)).get('c')) {
-        openLink();
-      }
+      if (location.hash === pending) openLink();
     }
   }
 }
