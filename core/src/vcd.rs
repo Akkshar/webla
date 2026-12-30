@@ -244,7 +244,8 @@ pub fn import(text: &str) -> Result<Imported, String> {
                 if changes > VCD_MAX_CHANGES {
                     return Err(too_many_changes(tokens.line));
                 }
-                if let Some(ch) = ids.iter().position(|id| id == &tok[1..]) {
+                // Several variables may share an id.
+                for (ch, _) in ids.iter().enumerate().filter(|(_, id)| *id == &tok[1..]) {
                     events.push((time, ch as u8, first == b'1'));
                 }
             }
@@ -480,6 +481,14 @@ $enddefinitions $end
         let e = err(&format!("{HEAD}#0 1!\n#12x 0!\n"));
         assert!(e.starts_with("line 5: bad timestamp '#12x'"), "{e}");
         assert!(err("$timescale 5 parsecs $end\n").starts_with("line 1: bad $timescale"));
+    }
+
+    #[test]
+    fn variables_can_share_an_id() {
+        let text = "$timescale 1 ns $end\n$var wire 1 ! a $end\n$var wire 1 ! b $end\n$enddefinitions $end\n#0 1!\n#1 0!\n#3\n";
+        let imp = import(text).unwrap();
+        assert_eq!(imp.names, vec!["a", "b"]);
+        assert_eq!(imp.capture.samples, vec![3, 0, 0]);
     }
 
     /// `cargo test --release -- --ignored --nocapture import_64_mib`
