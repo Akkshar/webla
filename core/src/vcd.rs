@@ -256,6 +256,7 @@ pub fn import(text: &str) -> Result<Imported, String> {
                 }
                 tokens.next(); // vector/real value: skip its identifier
             }
+            b'$' if tok == "$comment" => tokens.by_ref().take_while(|t| *t != "$end").for_each(drop),
             _ => {} // $dumpvars, $end, …
         }
     }
@@ -489,6 +490,12 @@ $enddefinitions $end
         let imp = import(text).unwrap();
         assert_eq!(imp.names, vec!["a", "b"]);
         assert_eq!(imp.capture.samples, vec![3, 0, 0]);
+    }
+
+    #[test]
+    fn comment_among_the_changes_is_skipped() {
+        let imp = import(&format!("{HEAD}#0 1!\n#1 0!\n#2 $comment 1! $end\n#4\n")).unwrap();
+        assert_eq!(imp.capture.samples, vec![1, 0, 0, 0]);
     }
 
     /// `cargo test --release -- --ignored --nocapture import_64_mib`
