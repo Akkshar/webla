@@ -254,7 +254,12 @@ pub fn import(text: &str) -> Result<Imported, String> {
                 if changes > VCD_MAX_CHANGES {
                     return Err(too_many_changes(tokens.line));
                 }
-                tokens.next(); // vector/real value: skip its identifier
+                // A vector or real value, then its identifier. "b1 !" sets a 1-bit wire.
+                let id = tokens.next();
+                let vector = matches!(first, b'b' | b'B');
+                for (ch, _) in ids.iter().enumerate().filter(|(_, i)| vector && Some(i.as_str()) == id) {
+                    events.push((time, ch as u8, tok.ends_with('1')));
+                }
             }
             b'$' if tok == "$comment" => tokens.by_ref().take_while(|t| *t != "$end").for_each(drop),
             _ => {} // $dumpvars, $end, …
@@ -496,6 +501,12 @@ $enddefinitions $end
     fn comment_among_the_changes_is_skipped() {
         let imp = import(&format!("{HEAD}#0 1!\n#1 0!\n#2 $comment 1! $end\n#4\n")).unwrap();
         assert_eq!(imp.capture.samples, vec![1, 0, 0, 0]);
+    }
+
+    #[test]
+    fn one_bit_vectors_set_a_wire() {
+        let imp = import(&format!("{HEAD}#0 b0 !\n#1 b1 !\n#2 B0 !\n#3 r1 !\n#4\n")).unwrap();
+        assert_eq!(imp.capture.samples, vec![0, 1, 0, 0]);
     }
 
     /// `cargo test --release -- --ignored --nocapture import_64_mib`
