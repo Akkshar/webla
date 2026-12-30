@@ -13,11 +13,17 @@ pub fn export(cap: &Capture, nch: u8) -> String {
     let nch = nch.clamp(1, 8);
     let sr = cap.samplerate;
     let period_ns = 1e9 / sr;
-    let (unit, per) = if (period_ns - period_ns.round()).abs() < 1e-9 {
+    let (mut unit, mut per) = if (period_ns - period_ns.round()).abs() < 1e-9 {
         ("1 ns", period_ns.round())
     } else {
         ("1 ps", 1e12 / sr)
     };
+    // Stamps are 64-bit. A long, slow capture needs a coarser unit to fit.
+    for (coarser, per_second) in [("1 ns", 1e9), ("1 us", 1e6), ("1 ms", 1e3), ("1 s", 1.0)] {
+        if cap.len() as f64 * per >= u64::MAX as f64 {
+            (unit, per) = (coarser, per_second / sr);
+        }
+    }
     let stamp = |i: usize| (i as f64 * per).round() as u64;
     let id = |ch: u8| (b'!' + ch) as char;
 
@@ -135,11 +141,11 @@ impl<'a> Iterator for Tokens<'a> {
 }
 
 fn check_rate(sr: f64, line: Option<usize>) -> Result<(), String> {
-    if sr.is_finite() && sr > 0.0 && sr <= MAX_SAMPLERATE {
+    if (MIN_IMPORT_RATE..=MAX_SAMPLERATE).contains(&sr) {
         return Ok(());
     }
     let place = line.map_or(String::new(), |l| format!("line {l}: "));
-    if sr.is_finite() && sr > 0.0 {
+    if sr.is_finite() && sr > MAX_SAMPLERATE {
         Err(format!("{place}sample rate {sr} Hz is above the 1 GHz limit"))
     } else {
         Err(format!("{place}bad sample rate {sr} Hz"))
@@ -507,6 +513,19 @@ $enddefinitions $end
     fn one_bit_vectors_set_a_wire() {
         let imp = import(&format!("{HEAD}#0 b0 !\n#1 b1 !\n#2 B0 !\n#3 r1 !\n#4\n")).unwrap();
         assert_eq!(imp.capture.samples, vec![0, 1, 0, 0]);
+    }
+
+    #[test]
+    fn slow_long_capture_keeps_its_last_edge() {
+        // 60,000 samples of 333 s are 2e19 ps, which doesn't fit in 64 bits.
+        let mut samples = vec![0; 60_001];
+        samples[60_000] = 1;
+        let back = import(&export(&Capture::from_samples(samples, 0.003), 1)).unwrap();
+        let edge = back.capture.samples.iter().position(|s| *s == 1);
+        assert_eq!(edge, Some(60_000));
+        // Below the slowest rate, no unit would be coarse enough.
+        let e = err(&format!("$comment at 0.0000000001 Hz $end\n{HEAD}#0 1!\n"));
+        assert!(e.starts_with("line 1: bad sample rate"), "{e}");
     }
 
     /// `cargo test --release -- --ignored --nocapture import_64_mib`

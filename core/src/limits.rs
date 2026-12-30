@@ -9,6 +9,9 @@ pub const MAX_SAMPLERATE: f64 = 1e9;
 /// Slowest sample rate accepted by `wl_capture_new`: 1 Hz.
 pub const MIN_SAMPLERATE: f64 = 1.0;
 
+/// Slowest rate a VCD file may have: below it, the export's 64-bit stamps could overflow.
+pub const MIN_IMPORT_RATE: f64 = 1e-9;
+
 /// UART baud rate range, in bits per second.
 pub const MIN_BAUD: f64 = 50.0;
 pub const MAX_BAUD: f64 = 20e6;
